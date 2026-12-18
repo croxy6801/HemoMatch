@@ -1768,7 +1768,12 @@
       if (!files.length) return;
       const datasets = [];
       const errors = [];
+      const skippedDocs = [];
       for (const file of files) {
+        if (/\.(names|md|pdf|doc|docx)$/i.test(file.name)) {
+          skippedDocs.push(file.name);
+          continue;
+        }
         try {
           datasets.push({ name: file.name, matrix: await readDatasetFile(file) });
         } catch (err) {
@@ -1776,8 +1781,11 @@
         }
       }
       if (datasets.length) processBatchDatasets(datasets);
-      if (!datasets.length || errors.length) {
-        alert((datasets.length ? "Some files were skipped:\n" : "Could not read the selected files:\n") + errors.join("\n"));
+      if ((!datasets.length && (errors.length || skippedDocs.length)) || errors.length) {
+        const msg = datasets.length
+          ? "Some files were skipped:\n" + errors.join("\n")
+          : "Could not read the selected files:\n" + [...errors, ...skippedDocs.map(n => `${n}: documentation file, upload the .data/.csv dataset`)].join("\n");
+        alert(msg);
       }
       event.target.value = "";
     }
@@ -1810,6 +1818,9 @@
         .map(line => line.trim())
         .filter(line => line && !line.startsWith("#") && !line.startsWith("//"));
       if (!lines.length) throw new Error("The file is empty.");
+      if (/^title\s*:/i.test(lines[0]) && !/[,\t;|]/.test(lines[0])) {
+        throw new Error("Documentation header detected; please upload the tabular dataset file.");
+      }
 
       const sample = lines.slice(0, 10).join("\n");
       const counts = [",", "\t", ";", "|"].map(sep => ({ sep, count: sample.split(sep).length - 1 }));
@@ -1919,6 +1930,8 @@
         headers.forEach((h, idx) => {
           if (dropLastBinary && idx === lastIdx) return;
           if (/donated|march 2007/.test(normalized(h))) return;
+          const hasNonEmpty = matrix.slice(1).some(r => String(r[idx] ?? "").trim() !== "");
+          if (!hasNonEmpty) return;
           visibleIndices.push(idx);
           const key = normalized(h) || `col_${idx}`;
           if (!displayColMap.has(key)) {
@@ -1974,7 +1987,9 @@
         return;
       }
 
-      const dynamicCols = Array.from(displayColMap.values());
+      const dynamicCols = Array.from(displayColMap.values()).filter(c =>
+        preparedRows.some(r => String(r.cellMap[c.key] ?? "").trim() !== "")
+      );
       const outHeaders = [
         "Dataset",
         ...dynamicCols.map(c => c.label),
@@ -2006,7 +2021,7 @@
       ];
 
       document.getElementById("batchTableHead").innerHTML = `<tr>${outHeaders.map((h, idx) =>
-        `<th class="py-3.5 px-5 whitespace-nowrap ${numericHeaderFlags[idx] ? "text-right" : "text-left"}">${escapeHtml(h)}</th>`
+        `<th class="py-3.5 px-6 whitespace-nowrap ${numericHeaderFlags[idx] ? "text-right" : "text-left"}">${escapeHtml(h)}</th>`
       ).join("")}</tr>`;
 
       const statusColIdx = anyPairs ? 1 + dynamicCols.length : -1;
@@ -2018,18 +2033,18 @@
             const pillClass = val === "Compatible"
               ? "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]"
               : "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]";
-            return `<td class="py-3.5 px-5 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-[11.5px] font-bold border ${pillClass}">${escapeHtml(val)}</span></td>`;
+            return `<td class="py-3.5 px-6 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-[11.5px] font-bold border ${pillClass}">${escapeHtml(val)}</span></td>`;
           }
           if (cIdx === scoreColIdx) {
             const isInvalid = val === "Invalid RFMT";
             const scoreClass = isInvalid ? "text-[#B91C1C]" : "text-[#0F172A] font-semibold";
-            return `<td class="py-3.5 px-5 whitespace-nowrap text-right font-mono tabular-nums text-[12.5px] ${scoreClass}">${escapeHtml(val)}</td>`;
+            return `<td class="py-3.5 px-6 whitespace-nowrap text-right font-mono tabular-nums text-[12.5px] ${scoreClass}">${escapeHtml(val)}</td>`;
           }
           if (cIdx === 0) {
-            return `<td class="py-3.5 px-5 whitespace-nowrap font-sans font-medium text-[12.5px] text-[#475569]">${escapeHtml(val)}</td>`;
+            return `<td class="py-3.5 px-6 whitespace-nowrap font-sans font-medium text-[12.5px] text-[#475569]">${escapeHtml(val)}</td>`;
           }
           const alignClass = numericHeaderFlags[cIdx] ? "text-right tabular-nums text-[#0F172A]" : "text-left text-[#0F172A]";
-          return `<td class="py-3.5 px-5 whitespace-nowrap font-mono text-[12.5px] ${alignClass}">${escapeHtml(val)}</td>`;
+          return `<td class="py-3.5 px-6 whitespace-nowrap font-mono text-[12.5px] ${alignClass}">${escapeHtml(val)}</td>`;
         }).join("")}</tr>`;
       }).join("");
     }
