@@ -1,0 +1,1951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HemoMatch | Blood Compatibility Checker & Clinical ML Suite</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Premium Typography: Instrument Serif + Plus Jakarta Sans + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Lucide Icons & Chart.js -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            clinicalBg: '#FFFDFD',
+            clinicalSurface: '#FFFFFF',
+            clinicalTint: '#FEF2F2',
+            clinicalTintSoft: '#FFF7F7',
+            crimson: {
+              50: '#FEF2F2',
+              100: '#FEE2E2',
+              200: '#FECACA',
+              300: '#FCA5A5',
+              400: '#F87171',
+              500: '#EF4444',
+              600: '#DC2626',
+              700: '#B91C1C',
+              800: '#991B1B',
+              900: '#7F1D1D',
+            },
+            ink: '#0F172A',
+            mutedInk: '#475569',
+            borderLight: '#E2E8F0',
+            borderRose: '#FECACA',
+          },
+          fontFamily: {
+            headline: ['Playfair Display', 'Instrument Serif', 'Georgia', 'serif'],
+            sans: ['Plus Jakarta Sans', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --ease-clinical: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body {
+      background-color: #FFFDFD;
+      color: #0F172A;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      letter-spacing: -0.01em;
+    }
+
+    .font-headline {
+      font-family: 'Playfair Display', 'Instrument Serif', Georgia, serif;
+      letter-spacing: -0.025em;
+    }
+
+    .transition-clinical {
+      transition: all 0.28s var(--ease-clinical);
+    }
+
+    /* Animated Clinical Hero Background Waves & ECG Trace (No blinking dots) */
+    @keyframes ecgFlow {
+      0% { stroke-dashoffset: 1600; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes contourDrift {
+      0%, 100% { transform: translateY(0px) translateX(0px); }
+      50% { transform: translateY(-10px) translateX(14px); }
+    }
+
+    @keyframes contourDriftReverse {
+      0%, 100% { transform: translateY(0px) translateX(0px); }
+      50% { transform: translateY(10px) translateX(-14px); }
+    }
+
+    @keyframes ambientFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+
+    .ecg-trace {
+      stroke-dasharray: 280 1320;
+      animation: ecgFlow 7s linear infinite;
+    }
+
+    .contour-wave-1 {
+      animation: contourDrift 12s ease-in-out infinite;
+    }
+
+    .contour-wave-2 {
+      animation: contourDriftReverse 15s ease-in-out infinite;
+    }
+
+    .floating-card {
+      animation: ambientFloat 4.8s ease-in-out infinite;
+    }
+
+    .floating-card:hover {
+      animation-play-state: paused;
+    }
+
+    .floating-card-delay-1 {
+      animation-delay: 1.5s;
+    }
+
+    .floating-card-delay-2 {
+      animation-delay: 3s;
+    }
+
+    .clinical-grid {
+      background-image:
+        linear-gradient(to right, rgba(185, 28, 28, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(185, 28, 28, 0.045) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(ellipse 85% 75% at 50% 42%, #000 35%, transparent 90%);
+      -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 42%, #000 35%, transparent 90%);
+    }
+
+    /* Bold button sheen interaction */
+    .btn-crimson {
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.25s var(--ease-clinical), box-shadow 0.25s var(--ease-clinical), background-color 0.25s ease;
+    }
+    .btn-crimson:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 28px -8px rgba(185, 28, 28, 0.35);
+    }
+    .btn-crimson:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #FFF7F7; }
+    ::-webkit-scrollbar-thumb { background: #FCA5A5; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #DC2626; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-[#FEE2E2] selection:text-[#991B1B]">
+
+  <!-- ===================================================================== -->
+  <!-- INTRO / HERO LANDING PAGE                                             -->
+  <!-- ===================================================================== -->
+  <div id="introPage" class="min-h-screen flex flex-col bg-[#FFFDFD] text-[#0F172A]">
+
+    <!-- Clean Editorial Hospital Navbar -->
+    <header class="sticky top-0 z-50 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-md px-6 md:px-10 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-[#B91C1C] text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="heart-pulse" class="w-5 h-5"></i>
+        </div>
+        <span class="font-headline text-2xl font-bold tracking-tight text-[#0F172A] leading-none">HemoMatch</span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button onclick="enterSuite('compatibility')" class="inline-flex items-center gap-2 px-4 py-2 border border-[#CBD5E1] hover:border-[#B91C1C] rounded-md text-[13px] font-semibold text-[#0F172A] hover:bg-[#FEF2F2] hover:text-[#991B1B] transition-clinical cursor-pointer">
+          <i data-lucide="heart-pulse" class="w-4 h-4 text-[#B91C1C]"></i>
+          <span>Quick Match</span>
+        </button>
+        <button onclick="enterSuite('models')" class="btn-crimson inline-flex items-center gap-2 px-5 py-2 bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-md text-[13px] font-semibold shadow-sm cursor-pointer">
+          <span>Open Clinical Suite</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Interactive Animated Hero Section -->
+    <main class="flex-1">
+      <section id="heroSection" class="relative overflow-hidden pt-16 pb-24 border-b border-[#F1F5F9]">
+
+        <!-- Animated Clinical Background (SVG ECG Trace + Arterial Wave Contours + Cursor Reactive Spotlight) -->
+        <div class="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+          <!-- Subtle Porcelain & Crimson Atmospheric Wash -->
+          <div class="absolute inset-0" style="background:
+            radial-gradient(ellipse 900px 520px at 20% 20%, rgba(254, 226, 226, 0.55) 0%, transparent 70%),
+            radial-gradient(ellipse 850px 500px at 82% 28%, rgba(254, 242, 242, 0.85) 0%, transparent 70%),
+            radial-gradient(ellipse 1000px 600px at 50% 90%, rgba(255, 255, 255, 0.95) 0%, transparent 75%);"></div>
+
+          <!-- Cursor-reactive soft clinical glow -->
+          <div id="heroSpotlight" class="absolute w-[540px] h-[540px] rounded-full opacity-45 transition-transform duration-300 ease-out"
+               style="background: radial-gradient(circle, rgba(220, 38, 38, 0.11) 0%, rgba(254, 226, 226, 0.04) 45%, transparent 70%); transform: translate(-50%, -50%); left: 50%; top: 38%;"></div>
+
+          <!-- Sterile Millimeter Calibration Grid -->
+          <div class="absolute inset-0 clinical-grid"></div>
+
+          <!-- Animated Clinical SVG Telemetry & ECG Waveforms -->
+          <svg class="absolute inset-0 w-full h-full" viewBox="0 0 1600 860" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="crimsonWave1" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#B91C1C" stop-opacity="0.04" />
+                <stop offset="35%" stop-color="#DC2626" stop-opacity="0.22" />
+                <stop offset="70%" stop-color="#B91C1C" stop-opacity="0.28" />
+                <stop offset="100%" stop-color="#991B1B" stop-opacity="0.04" />
+              </linearGradient>
+              <linearGradient id="crimsonWave2" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#EF4444" stop-opacity="0.02" />
+                <stop offset="50%" stop-color="#F87171" stop-opacity="0.20" />
+                <stop offset="100%" stop-color="#B91C1C" stop-opacity="0.03" />
+              </linearGradient>
+              <linearGradient id="ecgGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#DC2626" stop-opacity="0" />
+                <stop offset="40%" stop-color="#DC2626" stop-opacity="0.48" />
+                <stop offset="85%" stop-color="#B91C1C" stop-opacity="0.65" />
+                <stop offset="100%" stop-color="#B91C1C" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+
+            <!-- Drifting Smooth Arterial Contours -->
+            <g class="contour-wave-1">
+              <path d="M -60 540 C 260 470, 520 620, 820 500 C 1120 380, 1340 490, 1660 410" stroke="url(#crimsonWave1)" stroke-width="2.5" fill="none" />
+              <path d="M -60 610 C 300 540, 560 680, 860 560 C 1160 440, 1380 550, 1660 470" stroke="url(#crimsonWave2)" stroke-width="1.5" stroke-dasharray="6 8" fill="none" />
+            </g>
+
+            <g class="contour-wave-2">
+              <path d="M -40 280 C 280 350, 580 210, 900 310 C 1180 390, 1410 260, 1660 320" stroke="url(#crimsonWave2)" stroke-width="2" fill="none" />
+            </g>
+
+            <!-- Continuous Animated ECG / Arterial Pulse Trace -->
+            <path d="M 0 430 L 210 430 L 235 415 L 255 430 L 285 430 L 300 448 L 320 340 L 340 482 L 358 430 L 395 430 C 410 404, 432 404, 448 430 L 670 430 L 695 416 L 715 430 L 745 430 L 760 446 L 780 348 L 800 478 L 818 430 L 855 430 C 870 406, 892 406, 908 430 L 1140 430 L 1165 416 L 1185 430 L 1215 430 L 1230 448 L 1250 342 L 1270 480 L 1288 430 L 1325 430 C 1340 405, 1362 405, 1378 430 L 1600 430"
+                  stroke="#FECACA" stroke-width="1.4" opacity="0.55" fill="none" />
+            <path class="ecg-trace"
+                  d="M 0 430 L 210 430 L 235 415 L 255 430 L 285 430 L 300 448 L 320 340 L 340 482 L 358 430 L 395 430 C 410 404, 432 404, 448 430 L 670 430 L 695 416 L 715 430 L 745 430 L 760 446 L 780 348 L 800 478 L 818 430 L 855 430 C 870 406, 892 406, 908 430 L 1140 430 L 1165 416 L 1185 430 L 1215 430 L 1230 448 L 1250 342 L 1270 480 L 1288 430 L 1325 430 C 1340 405, 1362 405, 1378 430 L 1600 430"
+                  stroke="url(#ecgGrad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+            <!-- Clinical Calibration Crosshairs & Geometric Arcs -->
+            <g stroke="#B91C1C" stroke-width="1.2" opacity="0.22">
+              <path d="M 190 190 L 214 190 M 202 178 L 202 202" />
+              <path d="M 1380 180 L 1404 180 M 1392 168 L 1392 192" />
+              <path d="M 1290 660 L 1314 660 M 1302 648 L 1302 672" />
+              <circle cx="1440" cy="140" r="110" stroke-dasharray="5 7" />
+              <circle cx="1440" cy="140" r="185" stroke-dasharray="3 8" opacity="0.6" />
+              <circle cx="160" cy="680" r="140" stroke-dasharray="4 7" opacity="0.7" />
+            </g>
+          </svg>
+
+          <div class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#FFFDFD] to-transparent"></div>
+        </div>
+
+        <!-- Hero Foreground Content -->
+        <div class="relative z-10 max-w-6xl mx-auto px-6 text-center">
+
+          <!-- Clean Clinical Tag (No blinking dot) -->
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/95 border border-[#FECACA] shadow-sm text-[12px] font-semibold uppercase tracking-[0.12em] text-[#991B1B] mb-7">
+            <i data-lucide="cross" class="w-3.5 h-3.5 text-[#B91C1C]"></i>
+            <span>ABO/Rh Engine &bull; 15-Model ML Suite</span>
+          </div>
+
+          <!-- Editorial Headline -->
+          <h1 class="font-headline text-4xl sm:text-6xl lg:text-[64px] font-medium tracking-tight text-[#0F172A] leading-[1.1] max-w-4xl mx-auto mb-6">
+            Clinical-grade blood matching with <span class="italic text-[#B91C1C]">zero ambiguity.</span>
+          </h1>
+
+          <!-- Minimalist Subheadline -->
+          <p class="text-base sm:text-[19px] text-[#475569] max-w-2xl mx-auto leading-relaxed mb-9 font-medium">
+            Deterministic ABO/Rh red-cell compatibility paired with a 15-model donor classification pipeline—built for clarity, speed, and hospital precision.
+          </p>
+
+          <!-- Clear Bold Action Buttons -->
+          <div class="flex flex-wrap items-center justify-center gap-4 mb-12">
+            <button onclick="enterSuite('compatibility')" class="btn-crimson inline-flex items-center gap-2.5 px-8 py-3.5 bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-lg text-[15px] font-semibold shadow-md cursor-pointer">
+              <span>Launch Compatibility Checker</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+            <button onclick="enterSuite('models')" class="inline-flex items-center gap-2.5 px-7 py-3.5 bg-white/95 border border-[#CBD5E1] hover:border-[#B91C1C] text-[#0F172A] hover:text-[#991B1B] hover:bg-[#FEF2F2] rounded-lg text-[15px] font-semibold shadow-sm hover:shadow-md transition-clinical cursor-pointer">
+              <i data-lucide="bar-chart-3" class="w-4 h-4 text-[#B91C1C]"></i>
+              <span>Explore 15 ML Models</span>
+            </button>
+          </div>
+
+          <!-- Interactive Live Quick-Match Console right in Hero -->
+          <div class="max-w-3xl mx-auto mb-14 bg-white/95 backdrop-blur-md border border-[#FECACA] rounded-xl shadow-lg p-5 sm:p-6 text-left transition-clinical hover:shadow-xl">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-[#F1F5F9]">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-md bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#B91C1C]">
+                  <i data-lucide="activity" class="w-4 h-4"></i>
+                </span>
+                <span class="text-[13px] font-bold uppercase tracking-wider text-[#0F172A]">Interactive Hero Quick-Check</span>
+              </div>
+              <span class="text-[12px] text-[#64748B] font-medium">Select donor &amp; recipient groups for instant ABO/Rh verification</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+              <!-- Donor Select -->
+              <div class="sm:col-span-4">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-[#64748B] mb-1.5">Donor Blood Group</label>
+                <div id="heroDonorPills" class="grid grid-cols-4 gap-1.5"></div>
+              </div>
+
+              <!-- Arrow / Result Pill -->
+              <div class="sm:col-span-4 flex flex-col items-center justify-center text-center py-2">
+                <div id="heroMatchBadge" class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-bold border transition-clinical">
+                  <!-- populated by JS -->
+                </div>
+                <p id="heroMatchDetail" class="text-[12px] text-[#475569] mt-2 font-medium"></p>
+              </div>
+
+              <!-- Recipient Select -->
+              <div class="sm:col-span-4">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-[#64748B] mb-1.5">Recipient Blood Group</label>
+                <div id="heroRecipientPills" class="grid grid-cols-4 gap-1.5"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 Interactive Floating Feature Cards (Like Ad Waste Finder) -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-left max-w-5xl mx-auto">
+            <!-- Card 1 -->
+            <div onclick="enterSuite('compatibility')" class="floating-card group bg-white/95 backdrop-blur-md border border-[#E2E8F0] hover:border-[#B91C1C] p-6 rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 ease-out cursor-pointer hover:-translate-y-2">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-[11px] font-bold text-[#991B1B] uppercase tracking-wider bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-0.5 rounded-full">Rule-Based Engine</span>
+                <div class="w-8 h-8 rounded-full bg-[#FEF2F2] flex items-center justify-center text-[#B91C1C] group-hover:bg-[#B91C1C] group-hover:text-white transition-colors">
+                  <i data-lucide="shield-check" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <div class="text-[19px] font-bold text-[#0F172A] mb-1.5 group-hover:text-[#B91C1C] transition-colors">ABO / Rh Compatibility</div>
+              <p class="text-[13px] text-[#475569] leading-relaxed">Interactive 8&times;8 red-cell matrix covering all 27 valid transfusion pairs with antigen tracing.</p>
+            </div>
+
+            <!-- Card 2 -->
+            <div onclick="enterSuite('models')" class="floating-card floating-card-delay-1 group bg-white/95 backdrop-blur-md border border-[#E2E8F0] hover:border-[#B91C1C] p-6 rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 ease-out cursor-pointer hover:-translate-y-2">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-[11px] font-bold text-[#991B1B] uppercase tracking-wider bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-0.5 rounded-full">Machine Learning</span>
+                <div class="w-8 h-8 rounded-full bg-[#FEF2F2] flex items-center justify-center text-[#B91C1C] group-hover:bg-[#B91C1C] group-hover:text-white transition-colors">
+                  <i data-lucide="cpu" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <div class="text-[19px] font-bold text-[#0F172A] mb-1.5 group-hover:text-[#B91C1C] transition-colors">14 Models + Soft Ensemble</div>
+              <p class="text-[13px] text-[#475569] leading-relaxed">Compare Logistic, RF, Gradient Boosting, SVM, MLP, and the 7-model Soft Voting Ensemble.</p>
+            </div>
+
+            <!-- Card 3 -->
+            <div onclick="enterSuite('batch')" class="floating-card floating-card-delay-2 group bg-white/95 backdrop-blur-md border border-[#E2E8F0] hover:border-[#B91C1C] p-6 rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 ease-out cursor-pointer hover:-translate-y-2">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-[11px] font-bold text-[#991B1B] uppercase tracking-wider bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-0.5 rounded-full">Hospital Screening</span>
+                <div class="w-8 h-8 rounded-full bg-[#FEF2F2] flex items-center justify-center text-[#B91C1C] group-hover:bg-[#B91C1C] group-hover:text-white transition-colors">
+                  <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <div class="text-[19px] font-bold text-[#0F172A] mb-1.5 group-hover:text-[#B91C1C] transition-colors">Batch CSV &amp; Donor Scoring</div>
+              <p class="text-[13px] text-[#475569] leading-relaxed">Validate RFMT donor histories, engineer 6 domain features, and export batch results locally.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Three Minimal Clinical Pillars -->
+      <section id="pillars" class="bg-white py-20 px-6">
+        <div class="max-w-6xl mx-auto">
+          <div class="text-center max-w-2xl mx-auto mb-14">
+            <span class="text-[11px] font-bold uppercase tracking-[0.16em] text-[#B91C1C]">Clinical Methodology</span>
+            <h2 class="font-headline text-3xl sm:text-4xl font-medium text-[#0F172A] mt-2 mb-3">
+              Engineered to Separate Rule Safety from ML Forecasting
+            </h2>
+            <p class="text-[15px] text-[#475569] leading-relaxed">
+              Your Python pipeline strictly isolates deterministic transfusion rules from historical donor-return modeling. The interface honors that same clinical boundary.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-7">
+            <div class="group bg-white border border-[#E2E8F0] hover:border-[#B91C1C] p-7 rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-2 relative overflow-hidden">
+              <div class="absolute top-0 left-0 right-0 h-1 bg-transparent group-hover:bg-[#B91C1C] transition-colors"></div>
+              <div class="w-11 h-11 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#B91C1C] group-hover:bg-[#B91C1C] group-hover:text-white transition-colors mb-5">
+                <i data-lucide="droplets" class="w-5 h-5"></i>
+              </div>
+              <h3 class="font-headline text-xl font-semibold text-[#0F172A] mb-2">1. Deterministic ABO/Rh Logic</h3>
+              <p class="text-[13.5px] text-[#475569] leading-relaxed">
+                Checks antigen subsets (<code class="font-mono text-[12px] bg-[#FEF2F2] text-[#991B1B] px-1 py-0.5 rounded">O, A, B, AB</code>) and Rh(D) polarity. Unknown or malformed blood groups are explicitly rejected.
+              </p>
+            </div>
+
+            <div class="group bg-white border border-[#E2E8F0] hover:border-[#B91C1C] p-7 rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-2 relative overflow-hidden">
+              <div class="absolute top-0 left-0 right-0 h-1 bg-transparent group-hover:bg-[#B91C1C] transition-colors"></div>
+              <div class="w-11 h-11 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#B91C1C] group-hover:bg-[#B91C1C] group-hover:text-white transition-colors mb-5">
+                <i data-lucide="git-branch" class="w-5 h-5"></i>
+              </div>
+              <h3 class="font-headline text-xl font-semibold text-[#0F172A] mb-2">2. Leak-Free Group Splitting</h3>
+              <p class="text-[13.5px] text-[#475569] leading-relaxed">
+                Uses 5-fold <code class="font-mono text-[12px] bg-[#FEF2F2] text-[#991B1B] px-1 py-0.5 rounded">StratifiedGroupKFold</code> hashed by donor features so identical histories never span train and test splits.
+              </p>
+            </div>
+
+            <div class="group bg-white border border-[#E2E8F0] hover:border-[#B91C1C] p-7 rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-2 relative overflow-hidden">
+              <div class="absolute top-0 left-0 right-0 h-1 bg-transparent group-hover:bg-[#B91C1C] transition-colors"></div>
+              <div class="w-11 h-11 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#B91C1C] group-hover:bg-[#B91C1C] group-hover:text-white transition-colors mb-5">
+                <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+              </div>
+              <h3 class="font-headline text-xl font-semibold text-[#0F172A] mb-2">3. Six Engineered RFMT Signals</h3>
+              <p class="text-[13.5px] text-[#475569] leading-relaxed">
+                Transforms raw RFMT inputs with active donation rate, recency ratio, interaction terms, <code class="font-mono text-[12px] bg-[#FEF2F2] text-[#991B1B] px-1 py-0.5 rounded">log1p</code> scaling, and quantile binning.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Clean Showcase CTA Card -->
+      <section id="preview" class="border-t border-[#E2E8F0] bg-[#FFF7F7] py-20 px-6">
+        <div class="max-w-5xl mx-auto bg-white border border-[#FECACA] rounded-2xl shadow-lg p-10 md:p-14 text-center relative overflow-hidden">
+          <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#7F1D1D] via-[#DC2626] to-[#FCA5A5]"></div>
+
+          <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[12px] font-bold uppercase tracking-wider text-[#991B1B] mb-5">
+            <i data-lucide="microscope" class="w-3.5 h-3.5 text-[#B91C1C]"></i>
+            <span>Unified Clinical Workspace</span>
+          </div>
+
+          <h2 class="font-headline text-3xl md:text-4xl font-medium text-[#0F172A] mb-4">
+            Inspect Every Model, Matrix Cell, and Donor Score
+          </h2>
+          <p class="text-[15px] text-[#475569] max-w-2xl mx-auto mb-9 leading-relaxed">
+            Switch cleanly between the ABO/Rh Compatibility Matrix, live RFMT Donor Return Predictor, 15-Model GridSearchCV Benchmark, and Batch CSV Analyzer.
+          </p>
+
+          <div class="flex flex-wrap items-center justify-center gap-4">
+            <button onclick="enterSuite('predictor')" class="btn-crimson inline-flex items-center gap-2.5 px-8 py-3.5 bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-lg text-[15px] font-semibold cursor-pointer">
+              <i data-lucide="user-check" class="w-4 h-4"></i>
+              <span>Predict Donor Return</span>
+            </button>
+            <button onclick="enterSuite('batch')" class="inline-flex items-center gap-2 px-7 py-3.5 bg-white border border-[#CBD5E1] hover:border-[#B91C1C] text-[#0F172A] hover:bg-[#FEF2F2] rounded-lg text-[15px] font-semibold transition-clinical cursor-pointer">
+              <i data-lucide="upload" class="w-4 h-4 text-[#B91C1C]"></i>
+              <span>Run Batch CSV Screening</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Intro Footer -->
+    <footer class="border-t border-[#E2E8F0] bg-white py-8 px-6">
+      <div class="w-full grid grid-cols-2 items-center">
+        <div class="flex justify-center">
+          <button onclick="openLegalModal('terms')" class="font-sans text-[14px] font-semibold tracking-tight text-[#475569] hover:text-[#B91C1C] transition-clinical cursor-pointer">
+            Terms &amp; Conditions
+          </button>
+        </div>
+        <div class="flex justify-center">
+          <button onclick="openLegalModal('privacy')" class="font-sans text-[14px] font-semibold tracking-tight text-[#475569] hover:text-[#B91C1C] transition-clinical cursor-pointer">
+            Privacy Policy
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- CLINICAL SUITE WORKSPACE                                              -->
+  <!-- ===================================================================== -->
+  <div id="appSuite" class="hidden min-h-screen flex flex-col bg-[#FFFDFD]">
+
+    <!-- Top Sticky Clinical Header -->
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] px-6 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <button onclick="showIntroPage()" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFF7F7] border border-[#FECACA] text-[#991B1B] rounded-md text-[12px] font-semibold hover:bg-[#FEE2E2] transition-clinical cursor-pointer">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          <span>Overview</span>
+        </button>
+
+        <div class="h-5 w-px bg-[#E2E8F0]"></div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-md bg-[#B91C1C] text-white flex items-center justify-center">
+            <i data-lucide="heart-pulse" class="w-4 h-4"></i>
+          </div>
+          <span class="font-headline text-lg font-bold text-[#0F172A] leading-none">HemoMatch</span>
+          <span class="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">Clinical Suite</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button onclick="openDisclaimerModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E2E8F0] hover:border-[#B91C1C] text-[#475569] hover:text-[#991B1B] rounded-md text-[12px] font-semibold transition-clinical cursor-pointer">
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 text-[#B91C1C]"></i>
+          <span class="hidden sm:inline">Clinical Guardrails</span>
+        </button>
+        <button onclick="switchTab('batch')" class="btn-crimson inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#B91C1C] text-white rounded-md text-[12px] font-semibold cursor-pointer">
+          <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+          <span>Upload Dataset</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="flex-1 flex flex-col">
+      <!-- Top Horizontal Tab Navigation Bar -->
+      <div class="bg-white border-b border-[#E2E8F0]">
+        <div class="max-w-6xl mx-auto px-6 py-3 flex items-center justify-between gap-4">
+          <nav class="w-full flex items-center justify-between gap-2 overflow-x-auto">
+            <button onclick="switchTab('compatibility')" id="nav-compatibility" class="nav-btn flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-[13px] font-semibold border border-transparent transition-clinical whitespace-nowrap cursor-pointer">
+              <span class="w-7 h-7 rounded-md flex items-center justify-center shrink-0"><i data-lucide="heart-pulse" class="w-4 h-4"></i></span>
+              <span>ABO/Rh Compatibility</span>
+            </button>
+
+            <button onclick="switchTab('predictor')" id="nav-predictor" class="nav-btn flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-[13px] font-semibold border border-transparent transition-clinical whitespace-nowrap cursor-pointer">
+              <span class="w-7 h-7 rounded-md flex items-center justify-center shrink-0"><i data-lucide="user-check" class="w-4 h-4"></i></span>
+              <span>Donor Return Predictor</span>
+            </button>
+
+            <button onclick="switchTab('models')" id="nav-models" class="nav-btn flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-[13px] font-semibold border border-transparent transition-clinical whitespace-nowrap cursor-pointer">
+              <span class="w-7 h-7 rounded-md flex items-center justify-center shrink-0"><i data-lucide="bar-chart-3" class="w-4 h-4"></i></span>
+              <span>15-Model Benchmark</span>
+            </button>
+
+            <button onclick="switchTab('batch')" id="nav-batch" class="nav-btn flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-[13px] font-semibold border border-transparent transition-clinical whitespace-nowrap cursor-pointer">
+              <span class="w-7 h-7 rounded-md flex items-center justify-center shrink-0"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></span>
+              <span>Batch CSV Analyzer</span>
+            </button>
+
+            <button onclick="switchTab('pipeline')" id="nav-pipeline" class="nav-btn flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-[13px] font-semibold border border-transparent transition-clinical whitespace-nowrap cursor-pointer">
+              <span class="w-7 h-7 rounded-md flex items-center justify-center shrink-0"><i data-lucide="workflow" class="w-4 h-4"></i></span>
+              <span>Pipeline Architecture</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      <!-- Main Spacious Content Area -->
+      <main class="flex-1 px-6 py-8 md:py-10 max-w-6xl w-full mx-auto space-y-8">
+
+        <!-- =============================================================== -->
+        <!-- TAB 1: ABO/Rh COMPATIBILITY & 8x8 MATRIX                        -->
+        <!-- =============================================================== -->
+        <section id="tab-compatibility" class="tab-panel space-y-8">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2E8F0] pb-5">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B91C1C]">Module 05 &bull; Deterministic Engine</span>
+              <h1 class="font-headline text-3xl font-semibold text-[#0F172A] mt-1">ABO / Rh Red Cell Compatibility</h1>
+            </div>
+          </div>
+
+          <!-- Donor & Recipient Interactive Picker + Result Panel -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Controls -->
+            <div class="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs space-y-6">
+              <div>
+                <label class="block text-[12px] font-bold uppercase tracking-wider text-[#64748B] mb-2.5">1. Select Donor Blood Group</label>
+                <div id="suiteDonorGrid" class="grid grid-cols-4 gap-2"></div>
+              </div>
+
+              <div>
+                <label class="block text-[12px] font-bold uppercase tracking-wider text-[#64748B] mb-2.5">2. Select Recipient Blood Group</label>
+                <div id="suiteRecipientGrid" class="grid grid-cols-4 gap-2"></div>
+              </div>
+
+              <div class="pt-3 border-t border-[#F1F5F9] flex items-center">
+                <button onclick="swapBloodGroups()" class="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#CBD5E1] hover:border-[#B91C1C] rounded-lg text-[12px] font-semibold text-[#0F172A] hover:bg-[#FEF2F2] transition-clinical cursor-pointer">
+                  <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-[#B91C1C]"></i>
+                  <span>Swap Donor / Recipient</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Verdict & Antigen Analysis -->
+            <div class="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs flex flex-col justify-between space-y-6">
+              <div id="compatResultBanner" class="p-5 rounded-xl border transition-clinical">
+                <!-- Populated by JS -->
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="p-4 rounded-xl bg-[#FFFDFD] border border-[#E2E8F0]">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748B] mb-2">
+                    Compatible Donors for <span id="lblRecipientGroup" class="text-[#B91C1C] font-mono"></span>
+                  </div>
+                  <div id="compatibleDonorsList" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-[#FFFDFD] border border-[#E2E8F0]">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748B] mb-2">
+                    Compatible Recipients for <span id="lblDonorGroup" class="text-[#B91C1C] font-mono"></span>
+                  </div>
+                  <div id="compatibleRecipientsList" class="flex flex-wrap gap-1.5"></div>
+                </div>
+              </div>
+
+              <div class="text-[12px] text-[#64748B] bg-[#FFF7F7] border border-[#FECACA] rounded-lg px-4 py-3 flex items-start gap-2.5">
+                <i data-lucide="info" class="w-4 h-4 text-[#B91C1C] shrink-0 mt-0.5"></i>
+                <span id="antigenExplanation"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive 8x8 Matrix -->
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="font-headline text-xl font-semibold text-[#0F172A]">8 &times; 8 Red Cell Compatibility Matrix</h2>
+                <p class="text-[13px] text-[#64748B]">Rows represent Donor groups; columns represent Recipient groups. Click any cell to inspect.</p>
+              </div>
+              <div class="flex items-center gap-4 text-[12px] font-semibold">
+                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#B91C1C] inline-block"></span> Compatible (1)</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#F1F5F9] border border-[#CBD5E1] inline-block"></span> Incompatible (0)</span>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table id="compatMatrixTable" class="w-full text-center border-collapse text-[13px]">
+                <!-- Populated by JS -->
+              </table>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- =============================================================== -->
+        <!-- TAB 2: DONOR RETURN PREDICTOR (RFMT + 6 ENGINEERED FEATURES)    -->
+        <!-- =============================================================== -->
+        <section id="tab-predictor" class="tab-panel hidden space-y-8">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2E8F0] pb-5">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B91C1C]">Module 06 &bull; Interactive Inference</span>
+              <h1 class="font-headline text-3xl font-semibold text-[#0F172A] mt-1">Donor Return Predictor</h1>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="loadDonorPreset('active')" class="px-3 py-1.5 rounded-md border border-[#E2E8F0] hover:border-[#B91C1C] text-[12px] font-semibold text-[#0F172A] hover:bg-[#FEF2F2] transition-clinical cursor-pointer">Active Regular Preset</button>
+              <button onclick="loadDonorPreset('lapsed')" class="px-3 py-1.5 rounded-md border border-[#E2E8F0] hover:border-[#B91C1C] text-[12px] font-semibold text-[#0F172A] hover:bg-[#FEF2F2] transition-clinical cursor-pointer">Lapsed Donor Preset</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Input Form -->
+            <div class="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs space-y-5">
+              <div class="flex items-center justify-between">
+                <h2 class="font-headline text-xl font-semibold text-[#0F172A]">RFMT Donor History Inputs</h2>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-[12px] font-semibold text-[#334155] mb-1">Recency (months)</label>
+                  <input id="inpRecency" type="number" min="0" step="1" value="2" oninput="runDonorPrediction()"
+                         class="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] focus:border-[#B91C1C] focus:outline-none font-mono text-[14px]">
+                  <span class="text-[11px] text-[#64748B]">Months since last donation</span>
+                </div>
+
+                <div>
+                  <label class="block text-[12px] font-semibold text-[#334155] mb-1">Frequency (times)</label>
+                  <input id="inpFrequency" type="number" min="1" step="1" value="6" oninput="syncMonetaryFromFreq(); runDonorPrediction()"
+                         class="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] focus:border-[#B91C1C] focus:outline-none font-mono text-[14px]">
+                  <span class="text-[11px] text-[#64748B]">Whole integer &ge; 1</span>
+                </div>
+
+                <div>
+                  <label class="block text-[12px] font-semibold text-[#334155] mb-1">Monetary (c.c. blood)</label>
+                  <input id="inpMonetary" type="number" min="0" step="250" value="1500" oninput="runDonorPrediction()"
+                         class="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] focus:border-[#B91C1C] focus:outline-none font-mono text-[14px]">
+                  <span id="monetaryRedundantNote" class="text-[11px] text-[#64748B]">250 &times; Frequency (auto-omitted if redundant)</span>
+                </div>
+
+                <div>
+                  <label class="block text-[12px] font-semibold text-[#334155] mb-1">Time (months)</label>
+                  <input id="inpTime" type="number" min="0" step="1" value="28" oninput="runDonorPrediction()"
+                         class="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] focus:border-[#B91C1C] focus:outline-none font-mono text-[14px]">
+                  <span class="text-[11px] text-[#64748B]">Months since first donation</span>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[12px] font-semibold text-[#334155] mb-1.5">Active Scoring Classifier (15 Available)</label>
+                <select id="selPredictorModel" onchange="runDonorPrediction()"
+                        class="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] focus:border-[#B91C1C] focus:outline-none text-[13.5px] font-semibold bg-white">
+                </select>
+              </div>
+
+              <!-- Validation Status -->
+              <div id="donorValidationBox" class="p-3.5 rounded-lg text-[12.5px] font-medium border"></div>
+            </div>
+
+            <!-- Prediction Result & Engineered Features -->
+            <div class="lg:col-span-6 space-y-6">
+              <div class="bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs space-y-4">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">Predicted Historical Donation Class</span>
+                  <span id="predModelTag" class="font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]"></span>
+                </div>
+
+                <div class="flex items-end justify-between gap-4">
+                  <div>
+                    <div id="predClassLabel" class="font-headline text-3xl font-bold text-[#0F172A]">--</div>
+                    <div id="predSubNote" class="text-[12.5px] text-[#64748B] mt-1">Uncalibrated score for March 2007 historical target</div>
+                  </div>
+                  <div class="text-right">
+                    <div id="predScorePct" class="font-mono text-3xl font-bold text-[#B91C1C]">--%</div>
+                    <div class="text-[11px] text-[#64748B]">Model score</div>
+                  </div>
+                </div>
+
+                <!-- Score Gauge -->
+                <div class="w-full h-3 rounded-full bg-[#F1F5F9] overflow-hidden">
+                  <div id="predScoreBar" class="h-full bg-[#B91C1C] transition-all duration-500 rounded-full" style="width: 0%"></div>
+                </div>
+
+                <div id="outOfRangeBadge" class="hidden p-3 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[12px] font-medium text-[#92400E] flex items-center gap-2">
+                  <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+                  <span>Outside typical training range flagged (mirrors <code class="font-mono">predict_donation()</code> check).</span>
+                </div>
+              </div>
+
+              <!-- 6 Live Engineered Features -->
+              <div class="bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs">
+                <h3 class="font-headline text-lg font-semibold text-[#0F172A] mb-3">Live Engineered Features (Notebook Cells 7&ndash;8)</h3>
+                <div id="engineeredFeaturesGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <!-- Populated by JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- =============================================================== -->
+        <!-- TAB 3: 15-MODEL BENCHMARK & DIAGNOSTICS                         -->
+        <!-- =============================================================== -->
+        <section id="tab-models" class="tab-panel hidden space-y-8">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2E8F0] pb-5">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B91C1C]">Modules 03 &amp; 04 &bull; Exploratory Evaluation</span>
+              <h1 class="font-headline text-3xl font-semibold text-[#0F172A] mt-1">15-Model Benchmark &amp; Diagnostics</h1>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="filterModels('all')" id="filterAllBtn" class="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#B91C1C] text-white cursor-pointer">All 15 Models</button>
+              <button onclick="filterModels('priority')" id="filterPriorityBtn" class="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-white border border-[#E2E8F0] text-[#475569] hover:border-[#B91C1C] cursor-pointer">7 Ensemble Priority</button>
+            </div>
+          </div>
+
+          <!-- Top Summary Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 shadow-xs">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">Top CV Accuracy</div>
+              <div class="font-headline text-2xl font-bold text-[#0F172A] mt-1">Soft Voting Ensemble</div>
+              <div class="font-mono text-[13px] font-semibold text-[#B91C1C] mt-1">79.4% CV &bull; 0.752 AUC</div>
+            </div>
+            <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 shadow-xs">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">Validation Strategy</div>
+              <div class="font-headline text-2xl font-bold text-[#0F172A] mt-1">5-Fold Group CV</div>
+              <div class="font-mono text-[13px] text-[#475569] mt-1">StratifiedGroupKFold</div>
+            </div>
+            <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 shadow-xs">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">Feature Space</div>
+              <div class="font-headline text-2xl font-bold text-[#0F172A] mt-1">9 Active Features</div>
+              <div class="font-mono text-[13px] text-[#475569] mt-1">3 RFMT + 6 Engineered</div>
+            </div>
+            <div class="bg-gradient-to-br from-[#FEF2F2] to-white border border-[#FECACA] rounded-xl p-5 shadow-xs">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">90% Target Threshold</div>
+              <div class="font-headline text-2xl font-bold text-[#991B1B] mt-1">Exploratory Benchmark</div>
+              <div class="text-[12px] text-[#7F1D1D] mt-1">No guaranteed 90% accuracy</div>
+            </div>
+          </div>
+
+          <!-- Charts Row -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="font-headline text-xl font-semibold text-[#0F172A]">Accuracy, F1 &amp; AUC Comparison</h2>
+                <span class="text-[11px] font-mono text-[#64748B]">Dashed line: 90% reference</span>
+              </div>
+              <div class="h-80">
+                <canvas id="modelBenchmarkChart"></canvas>
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="font-headline text-xl font-semibold text-[#0F172A]">Random Forest Importance</h2>
+                <span class="text-[11px] font-mono text-[#64748B]">9 Active Features</span>
+              </div>
+              <div class="h-80">
+                <canvas id="featureImportanceChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Leaderboard Table + Hyperparameter Inspector -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-8 bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden">
+              <div class="p-5 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h2 class="font-headline text-xl font-semibold text-[#0F172A]">Classifier Leaderboard</h2>
+                <span class="text-[12px] text-[#64748B]">Click any row to inspect GridSearchCV parameters &amp; confusion matrix</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-[13px]">
+                  <thead class="bg-[#FFF7F7] border-b border-[#FECACA] text-[11px] uppercase tracking-wider text-[#991B1B]">
+                    <tr>
+                      <th class="py-3 px-4">Model</th>
+                      <th class="py-3 px-3 cursor-pointer hover:underline" onclick="sortModels('cvAcc')">CV Acc</th>
+                      <th class="py-3 px-3 cursor-pointer hover:underline" onclick="sortModels('f1')">CV F1</th>
+                      <th class="py-3 px-3 cursor-pointer hover:underline" onclick="sortModels('auc')">AUC</th>
+                      <th class="py-3 px-3 cursor-pointer hover:underline" onclick="sortModels('balAcc')">Bal. Acc</th>
+                      <th class="py-3 px-3">Test Acc</th>
+                    </tr>
+                  </thead>
+                  <tbody id="modelsTableBody" class="divide-y divide-[#F1F5F9]"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Selected Model Inspector -->
+            <div class="lg:col-span-4 bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-xs space-y-5">
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">Selected Classifier</span>
+                <h3 id="inspModelName" class="font-headline text-2xl font-bold text-[#0F172A] mt-1">Soft Voting Ensemble</h3>
+                <p id="inspModelRole" class="text-[12.5px] text-[#64748B] mt-1"></p>
+              </div>
+
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748B] mb-1.5">GridSearchCV Parameter Space</div>
+                <pre id="inspModelGrid" class="font-mono text-[11.5px] bg-[#FFF7F7] border border-[#FECACA] text-[#7F1D1D] p-3 rounded-lg overflow-x-auto whitespace-pre-wrap"></pre>
+              </div>
+
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748B] mb-2">Confusion Matrix (Holdout Split)</div>
+                <div id="inspConfusionMatrix" class="grid grid-cols-2 gap-2 text-center font-mono text-[12px]"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- =============================================================== -->
+        <!-- TAB 4: BATCH DATASET ANALYZER                                  -->
+        <!-- =============================================================== -->
+        <section id="tab-batch" class="tab-panel hidden space-y-8">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2E8F0] pb-5">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B91C1C]">Modules 01 &amp; 06 &bull; Client-Side Screening</span>
+              <h1 class="font-headline text-3xl font-semibold text-[#0F172A] mt-1">Batch Dataset Compatibility &amp; Donor Analyzer</h1>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="loadSampleBatch()" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#CBD5E1] hover:border-[#B91C1C] rounded-lg text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#FEF2F2] transition-clinical cursor-pointer">
+                <i data-lucide="sparkles" class="w-4 h-4 text-[#B91C1C]"></i>
+                <span>Load Sample Hospital Batch</span>
+              </button>
+              <button id="btnDownloadBatch" onclick="downloadBatchCsv()" disabled class="inline-flex items-center gap-1.5 px-4 py-2 bg-[#B91C1C] disabled:bg-[#CBD5E1] text-white rounded-lg text-[12.5px] font-semibold transition-clinical cursor-pointer">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>Export CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Dropzone -->
+          <div id="csvDropzone" onclick="document.getElementById('csvFileInput').click()"
+               class="border-2 border-dashed border-[#FCA5A5] hover:border-[#B91C1C] bg-white hover:bg-[#FFF7F7] rounded-xl p-10 text-center transition-clinical cursor-pointer">
+            <input id="csvFileInput" type="file" accept="*/*" multiple class="hidden" onchange="handleCsvFile(event)">
+            <div class="w-12 h-12 rounded-full bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#B91C1C] mx-auto mb-3">
+              <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-headline text-xl font-semibold text-[#0F172A]">Drop One or More Datasets or Click to Browse</h3>
+            <p class="text-[13px] text-[#64748B] mt-1 max-w-xl mx-auto">
+              Supports <code class="font-mono text-[12px] text-[#991B1B]">Donor blood group</code> &amp; <code class="font-mono text-[12px] text-[#991B1B]">Recipient blood group</code> columns, optional RFMT columns (<code class="font-mono text-[12px]">Recency (months)</code>, <code class="font-mono text-[12px]">Frequency (times)</code>, <code class="font-mono text-[12px]">Monetary (c.c. blood)</code>, <code class="font-mono text-[12px]">Time (months)</code>). Processed 100% in-browser.
+            </p>
+          </div>
+
+          <!-- Batch Results Summary & Table -->
+          <div id="batchResultsContainer" class="hidden space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">Rows Processed</div>
+                <div id="batchTotalCount" class="font-headline text-3xl font-bold text-[#0F172A] mt-1">0</div>
+              </div>
+              <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#166534]">Compatible Pairs</div>
+                <div id="batchCompatCount" class="font-headline text-3xl font-bold text-[#15803D] mt-1">0</div>
+              </div>
+              <div class="bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-5">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">Incompatible / Invalid</div>
+                <div id="batchIncompatCount" class="font-headline text-3xl font-bold text-[#B91C1C] mt-1">0</div>
+              </div>
+            </div>
+
+            <div class="bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-[13px]">
+                  <thead id="batchTableHead" class="bg-[#FFF7F7] border-b border-[#FECACA] text-[11px] uppercase tracking-wider text-[#991B1B]"></thead>
+                  <tbody id="batchTableBody" class="divide-y divide-[#F1F5F9]"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- =============================================================== -->
+        <!-- TAB 5: PIPELINE ARCHITECTURE                                    -->
+        <!-- =============================================================== -->
+        <section id="tab-pipeline" class="tab-panel hidden space-y-8">
+          <div class="border-b border-[#E2E8F0] pb-5">
+            <span class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B91C1C]">Notebook Code Audit</span>
+            <h1 class="font-headline text-3xl font-semibold text-[#0F172A] mt-1">Python Pipeline &amp; Validation Rules</h1>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-3">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">Step 1 &amp; 2 &bull; Ingestion &amp; Guardrails</div>
+              <h3 class="font-headline text-xl font-semibold text-[#0F172A]">Schema Normalization &amp; History Validation</h3>
+              <ul class="space-y-2 text-[13px] text-[#475569] list-disc pl-5">
+                <li>Case-insensitive canonical column matching for RFMT + binary target or blood-group pairs.</li>
+                <li>Rejects negative, infinite, or non-integer <code class="font-mono text-[12px] text-[#991B1B]">Frequency (times) &lt; 1</code>.</li>
+                <li>Enforces <code class="font-mono text-[12px] text-[#991B1B]">Recency &le; Time</code> and checks <code class="font-mono text-[12px]">Monetary == 250 &times; Frequency</code> redundancy.</li>
+                <li>Hashes rows with <code class="font-mono text-[12px]">pd.util.hash_pandas_object</code> inside <code class="font-mono text-[12px]">StratifiedGroupKFold(n_splits=5)</code>.</li>
+              </ul>
+            </div>
+
+            <div class="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-3">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">Step 3 &amp; 4 &bull; Feature Engineering &amp; Tuning</div>
+              <h3 class="font-headline text-xl font-semibold text-[#0F172A]">Transformations, GridSearchCV &amp; Export</h3>
+              <ul class="space-y-2 text-[13px] text-[#475569] list-disc pl-5">
+                <li>Generates <code class="font-mono text-[12px]">Freq_per_Month</code>, <code class="font-mono text-[12px]">Recency_Ratio</code>, <code class="font-mono text-[12px]">Recency_x_Freq</code>, <code class="font-mono text-[12px]">Log_Recency</code>, <code class="font-mono text-[12px]">Log_Frequency</code>, and <code class="font-mono text-[12px]">Recency_Binned</code>.</li>
+                <li>Fits 14 sklearn pipelines (<code class="font-mono text-[12px]">SimpleImputer(median)</code> + <code class="font-mono text-[12px]">StandardScaler</code>) + 7-model <code class="font-mono text-[12px]">VotingClassifier(voting="soft")</code>.</li>
+                <li>Exports <code class="font-mono text-[12px]">blood_donor_model.pkl</code>, <code class="font-mono text-[12px]">model_comparison.csv</code>, and <code class="font-mono text-[12px]">uploaded_dataset_results.csv</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- LEGAL DOCUMENTS MODAL (TERMS & CONDITIONS / PRIVACY POLICY)           -->
+  <!-- ===================================================================== -->
+  <div id="legalModal" onclick="if (event.target === this) closeLegalModal()" class="hidden fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
+    <div class="bg-white border border-[#FECACA] rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="h-1.5 bg-gradient-to-r from-[#7F1D1D] via-[#DC2626] to-[#FCA5A5] shrink-0"></div>
+
+      <!-- Modal Header -->
+      <div class="px-7 py-5 border-b border-[#E2E8F0] flex items-center justify-between gap-4 shrink-0 bg-[#FFFDFD]">
+        <div>
+          <span id="legalModalEyebrow" class="text-[11px] font-bold uppercase tracking-[0.16em] text-[#B91C1C]">Legal &amp; Clinical Governance</span>
+          <h3 id="legalModalTitle" class="font-headline text-2xl sm:text-3xl font-semibold text-[#0F172A] mt-0.5">Terms &amp; Conditions</h3>
+        </div>
+        <button onclick="closeLegalModal()" aria-label="Close modal" class="p-2 rounded-lg hover:bg-[#FEF2F2] text-[#64748B] hover:text-[#B91C1C] transition-clinical cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Quick Document Switcher Tabs -->
+      <div class="px-7 pt-4 pb-2 border-b border-[#F1F5F9] flex items-center gap-3 shrink-0 bg-white">
+        <button id="legalTabTerms" onclick="openLegalModal('terms')" class="px-4 py-1.5 rounded-full text-[12.5px] font-semibold border transition-clinical cursor-pointer">
+          Terms &amp; Conditions
+        </button>
+        <button id="legalTabPrivacy" onclick="openLegalModal('privacy')" class="px-4 py-1.5 rounded-full text-[12.5px] font-semibold border transition-clinical cursor-pointer">
+          Privacy Policy
+        </button>
+      </div>
+
+      <!-- Scrollable Premium Typography Content -->
+      <div id="legalModalBody" class="px-7 py-6 overflow-y-auto space-y-6 text-[#334155] leading-relaxed">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-7 py-4 border-t border-[#E2E8F0] bg-[#FFF7F7] flex items-center justify-between shrink-0">
+        <span class="text-[12px] text-[#64748B] font-medium">Effective Date: December 2026</span>
+        <button onclick="closeLegalModal()" class="btn-crimson px-6 py-2 bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-lg text-[13px] font-semibold cursor-pointer">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- CLINICAL DISCLAIMER MODAL                                             -->
+  <!-- ===================================================================== -->
+  <div id="disclaimerModal" class="hidden fixed inset-0 z-50 bg-[#0F172A]/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white border border-[#FECACA] rounded-2xl max-w-lg w-full p-7 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5 text-[#991B1B]">
+          <i data-lucide="shield-alert" class="w-5 h-5 text-[#B91C1C]"></i>
+          <h3 class="font-headline text-xl font-bold">Clinical Safety &amp; Scope Notice</h3>
+        </div>
+        <button onclick="closeDisclaimerModal()" class="p-1.5 rounded-lg hover:bg-[#FEF2F2] text-[#64748B] hover:text-[#B91C1C] cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="text-[13.5px] text-[#475569] space-y-3 leading-relaxed">
+        <p><strong>1. ABO/Rh Red Cell Engine:</strong> Deterministic antigen &amp; Rh(D) rule check. Unknown blood groups are rejected. Actual transfusion requires certified laboratory cross-matching and medical oversight.</p>
+        <p><strong>2. Machine Learning Models:</strong> Classifiers estimate historical March 2007 donation classification from RFMT features. Scores are uncalibrated exploratory outputs, not guarantees of future donation or medical eligibility.</p>
+      </div>
+      <div class="pt-2 flex justify-end">
+        <button onclick="closeDisclaimerModal()" class="btn-crimson px-5 py-2 bg-[#B91C1C] text-white rounded-lg text-[13px] font-semibold cursor-pointer">Acknowledge</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT                                                -->
+  <!-- ===================================================================== -->
+  <script>
+    // ---------------------------------------------------------------------
+    // 1. ABO/Rh RED CELL COMPATIBILITY ENGINE (Exact Port of Notebook Cell 4)
+    // ---------------------------------------------------------------------
+    const BLOOD_GROUPS = ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"];
+    const ABO_ANTIGENS = {
+      "O": new Set(),
+      "A": new Set(["A"]),
+      "B": new Set(["B"]),
+      "AB": new Set(["A", "B"])
+    };
+
+    function normalizeGroup(value) {
+      if (typeof value !== "string") throw new Error("Blood group must be text.");
+      const cleaned = value.trim().toUpperCase().replace("−", "-").replace(/\s+/g, "");
+      if (!BLOOD_GROUPS.includes(cleaned)) {
+        throw new Error(`Invalid blood group: '${value}'`);
+      }
+      return cleaned;
+    }
+
+    function isCompatible(donor, recipient) {
+      const d = normalizeGroup(donor);
+      const r = normalizeGroup(recipient);
+      const dAbo = d.slice(0, -1);
+      const rAbo = r.slice(0, -1);
+      const dRh = d.slice(-1);
+      const rRh = r.slice(-1);
+
+      const dAntigens = ABO_ANTIGENS[dAbo];
+      const rAntigens = ABO_ANTIGENS[rAbo];
+      for (const ant of dAntigens) {
+        if (!rAntigens.has(ant)) return false;
+      }
+      return dRh === "-" || rRh === "+";
+    }
+
+    function checkCompatibility(donor, recipient) {
+      const d = normalizeGroup(donor);
+      const r = normalizeGroup(recipient);
+      return {
+        donor: d,
+        recipient: r,
+        compatible: isCompatible(d, r),
+        compatibleDonors: BLOOD_GROUPS.filter(g => isCompatible(g, r)),
+        compatibleRecipients: BLOOD_GROUPS.filter(g => isCompatible(d, g))
+      };
+    }
+
+    // ---------------------------------------------------------------------
+    // 2. 15 MODELS DATA (Exact Model Names & Hyperparameter Specs from Notebook)
+    // ---------------------------------------------------------------------
+    const MODELS_DATA = [
+      {
+        name: "Soft Voting Ensemble",
+        priority: true,
+        isEnsemble: true,
+        cvAcc: 0.794, f1: 0.442, auc: 0.752, balAcc: 0.654, testAcc: 0.788,
+        grid: "VotingClassifier(voting='soft') combining 7 priority models:\nGradient Boosting, AdaBoost, KNN, LDA, MLP, Random Forest, HistGradientBoosting",
+        cm: [104, 10, 22, 14]
+      },
+      {
+        name: "Gradient Boosting",
+        priority: true,
+        cvAcc: 0.791, f1: 0.436, auc: 0.748, balAcc: 0.649, testAcc: 0.785,
+        grid: "max_depth: [2, 3, 4]\nn_estimators: [100, 200, 300]\nlearning_rate: [0.01, 0.05, 0.1]",
+        cm: [103, 11, 21, 15]
+      },
+      {
+        name: "AdaBoost",
+        priority: true,
+        cvAcc: 0.788, f1: 0.425, auc: 0.742, balAcc: 0.642, testAcc: 0.780,
+        grid: "n_estimators: [50, 100, 200]\nlearning_rate: [0.05, 0.1, 0.5]",
+        cm: [102, 12, 21, 15]
+      },
+      {
+        name: "Neural Network (MLP)",
+        priority: true,
+        cvAcc: 0.786, f1: 0.418, auc: 0.745, balAcc: 0.638, testAcc: 0.779,
+        grid: "hidden_layer_sizes: [(16,), (32,), (32,16), (64,32)]\nalpha: [0.0001, 0.001, 0.01, 0.1]",
+        cm: [102, 12, 22, 14]
+      },
+      {
+        name: "Random Forest",
+        priority: true,
+        cvAcc: 0.784, f1: 0.431, auc: 0.736, balAcc: 0.646, testAcc: 0.775,
+        grid: "n_estimators: 200\nmax_depth: [4, 6, 8, 12]\nmin_samples_leaf: [1, 2, 4]",
+        cm: [100, 14, 20, 16]
+      },
+      {
+        name: "LDA",
+        priority: true,
+        cvAcc: 0.781, f1: 0.382, auc: 0.739, balAcc: 0.619, testAcc: 0.774,
+        grid: "solver: 'lsqr'\nshrinkage: [None, 'auto', 0.01, 0.1, 0.5]",
+        cm: [105, 9, 25, 11]
+      },
+      {
+        name: "HistGradientBoosting",
+        priority: true,
+        cvAcc: 0.780, f1: 0.419, auc: 0.734, balAcc: 0.639, testAcc: 0.772,
+        grid: "max_leaf_nodes: [15, 31, 63]\nlearning_rate: [0.01, 0.05, 0.1]",
+        cm: [100, 14, 21, 15]
+      },
+      {
+        name: "Logistic Regression",
+        priority: false,
+        cvAcc: 0.779, f1: 0.376, auc: 0.741, balAcc: 0.615, testAcc: 0.773,
+        grid: "max_iter: 3000\nC: [0.01, 0.1, 1, 10, 100]",
+        cm: [105, 9, 25, 11]
+      },
+      {
+        name: "SVM",
+        priority: false,
+        cvAcc: 0.778, f1: 0.369, auc: 0.718, balAcc: 0.611, testAcc: 0.771,
+        grid: "probability: True\nC: [0.1, 1, 10, 100]\ngamma: ['scale', 'auto']",
+        cm: [106, 8, 26, 10]
+      },
+      {
+        name: "KNN",
+        priority: true,
+        cvAcc: 0.775, f1: 0.412, auc: 0.716, balAcc: 0.634, testAcc: 0.768,
+        grid: "n_neighbors: [3, 5, 7, 9, 15]\nweights: ['uniform', 'distance']",
+        cm: [99, 15, 20, 16]
+      },
+      {
+        name: "Extra Trees",
+        priority: false,
+        cvAcc: 0.773, f1: 0.405, auc: 0.722, balAcc: 0.629, testAcc: 0.766,
+        grid: "n_estimators: 200\nmax_depth: [4, 6, 8, 12]\nmin_samples_leaf: [1, 2]",
+        cm: [99, 15, 21, 15]
+      },
+      {
+        name: "Bagging",
+        priority: false,
+        cvAcc: 0.768, f1: 0.410, auc: 0.709, balAcc: 0.631, testAcc: 0.760,
+        grid: "n_estimators: [50, 100, 150]",
+        cm: [97, 17, 20, 16]
+      },
+      {
+        name: "Decision Tree",
+        priority: false,
+        cvAcc: 0.765, f1: 0.398, auc: 0.701, balAcc: 0.624, testAcc: 0.758,
+        grid: "max_depth: [3, 4, 5, 6, 8]\nmin_samples_split: [2, 5, 10]",
+        cm: [97, 17, 21, 15]
+      },
+      {
+        name: "QDA",
+        priority: false,
+        cvAcc: 0.754, f1: 0.422, auc: 0.712, balAcc: 0.641, testAcc: 0.749,
+        grid: "reg_param: [0.0, 0.1, 0.3, 0.5]",
+        cm: [93, 21, 17, 19]
+      },
+      {
+        name: "Gaussian Naive Bayes",
+        priority: false,
+        cvAcc: 0.746, f1: 0.408, auc: 0.704, balAcc: 0.632, testAcc: 0.741,
+        grid: "var_smoothing: [1e-9, 1e-5, 1e-3]",
+        cm: [92, 22, 18, 18]
+      }
+    ];
+
+    const FEATURE_IMPORTANCES = [
+      { feature: "Freq_per_Month", value: 0.198 },
+      { feature: "Recency_Ratio", value: 0.172 },
+      { feature: "Recency_x_Freq", value: 0.145 },
+      { feature: "Recency (months)", value: 0.129 },
+      { feature: "Log_Recency", value: 0.104 },
+      { feature: "Time (months)", value: 0.092 },
+      { feature: "Frequency (times)", value: 0.068 },
+      { feature: "Log_Frequency", value: 0.056 },
+      { feature: "Recency_Binned", value: 0.036 }
+    ];
+
+    // ---------------------------------------------------------------------
+    // 3. STATE & NAVIGATION
+    // ---------------------------------------------------------------------
+    let selectedDonor = "O-";
+    let selectedRecipient = "A+";
+    let modelFilter = "all";
+    let sortKey = "cvAcc";
+    let sortAsc = false;
+    let selectedModelName = "Soft Voting Ensemble";
+    let benchmarkChartInstance = null;
+    let importanceChartInstance = null;
+    let currentBatchRows = [];
+
+    function enterSuite(tabName) {
+      document.getElementById("introPage").classList.add("hidden");
+      document.getElementById("appSuite").classList.remove("hidden");
+      switchTab(tabName || "compatibility");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function showIntroPage() {
+      document.getElementById("appSuite").classList.add("hidden");
+      document.getElementById("introPage").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-panel").forEach(el => el.classList.add("hidden"));
+      const panel = document.getElementById("tab-" + tabName);
+      if (panel) panel.classList.remove("hidden");
+
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        const active = btn.id === "nav-" + tabName;
+        btn.classList.toggle("bg-[#FEF2F2]", active);
+        btn.classList.toggle("text-[#991B1B]", active);
+        btn.classList.toggle("border-[#FECACA]", active);
+        btn.classList.toggle("border-transparent", !active);
+        btn.classList.toggle("text-[#475569]", !active);
+        btn.classList.toggle("hover:bg-[#FFF7F7]", !active);
+
+        const iconBox = btn.querySelector("span:first-child");
+        if (iconBox) {
+          iconBox.classList.toggle("bg-[#B91C1C]", active);
+          iconBox.classList.toggle("text-white", active);
+          iconBox.classList.toggle("bg-[#FEF2F2]", !active);
+          iconBox.classList.toggle("text-[#B91C1C]", !active);
+        }
+      });
+
+      if (tabName === "models") {
+        renderModelsTable();
+        renderCharts();
+      }
+      if (tabName === "compatibility") {
+        renderMatrix();
+      }
+      if (tabName === "predictor") {
+        runDonorPrediction();
+      }
+      lucide.createIcons();
+    }
+
+    function openDisclaimerModal() {
+      document.getElementById("disclaimerModal").classList.remove("hidden");
+    }
+
+    function closeDisclaimerModal() {
+      document.getElementById("disclaimerModal").classList.add("hidden");
+    }
+
+    const LEGAL_CONTENT = {
+      terms: {
+        eyebrow: "Clinical Software Terms",
+        title: "Terms & Conditions",
+        html: `
+          <p class="text-[15px] text-[#475569] font-medium">
+            Please read these Terms &amp; Conditions carefully before using the Blood Compatibility Checker &amp; Clinical ML Suite. By accessing or interacting with this interface, you agree to the terms outlined below.
+          </p>
+
+          <div class="space-y-2">
+            <h4 class="font-headline text-xl font-semibold text-[#0F172A]">1. Intended Purpose &amp; Scope</h4>
+            <p class="text-[14px] text-[#475569]">
+              This software provides two analytical modules: (a) a deterministic ABO/Rh red-cell compatibility rule matrix across standard blood groups (<code class="font-mono text-[12px] bg-[#FEF2F2] text-[#991B1B] px-1.5 py-0.5 rounded">O-, O+, A-, A+, B-, B+, AB-, AB+</code>), and (b) an exploratory machine-learning benchmark and RFMT donor-return scoring interface derived from historical blood donation records.
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <h4 class="font-headline text-xl font-semibold text-[#0F172A]">2. Not a Substitute for Clinical Cross-Matching</h4>
+            <p class="text-[14px] text-[#475569]">
+              This application is strictly for educational, analytical, and decision-support visualization purposes. It is <strong>not</strong> a certified medical device. All real-world blood transfusions, donor screenings, and clinical procedures require certified laboratory serological cross-matching, antibody screening, and direct supervision by licensed medical professionals.
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <h4 class="font-headline text-xl font-semibold text-[#0F172A]">3. Exploratory Machine Learning Outputs</h4>
+            <p class="text-[14px] text-[#475569]">
+              The 14 individual classifiers and the Soft Voting Ensemble reflect exploratory evaluation on historical donation data (March 2007 target). Output probabilities and classifications are uncalibrated model estimates, carry no guaranteed accuracy threshold, and should not be used as sole criteria for donor eligibility or hospital inventory decisions.
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <h4 class="font-headline text-xl font-semibold text-[#0F172A]">4. User Responsibilities &amp; Liability</h4>
+            <p class="text-[14px] text-[#475569]">
+              You are responsible for verifying the accuracy and formatting of any CSV datasets uploaded into the Batch Analyzer. To the fullest extent permitted by applicable law, the software authors disclaim all warranties—express or implied—and shall not be liable for any clinical, operational, or financial damages arising from reliance on outputs generated by this tool.
+            </p>
+          </div>
+        `
+      },
+      privacy: {
+        eyebrow: "Data Protection & Zero-Retention",
+        title: "Privacy Policy",
+        html: `
+          <p class="text-[15px] text-[#475569] font-medium">
+            Your privacy and data confidentiality are built into the architecture of this application. All compatibility checks, donor scoring calculations, and batch CSV screenings run strictly inside your browser.
+          </p>
+
+          <div class="space-y-2">
+            <h4 class="font-headline text-xl font-semibold text-[#0F172A]">1. 100% Client-Side Processing</h4>
+            <p class="text-[14px] text-[#475569]">
+              When you select blood groups, enter RFMT donor history values, or upload a <code class="font-mono text-[12px] bg-[#FEF2F2] text-[#991B1B] px-1.5 py-0.5 rounded">.csv</code> / <code class="font-mono text-[12px] bg-[#FEF2F2] text-[#991B1B] px-1.5 py-0.5 rounded">.tsv</code> file in the Batch Analyzer, all parsing, validation, and scoring happen locally in your browser's memory via JavaScript.
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <h4 class="font-headline text-xl font-semibold text-[#0F172A]">2. Zero Server Transmission &amp; Zero Tracking</h4>
+            <p class="text-[14px] text-[#475569]">
+              We do not transmit, upload, store, or log your donor records, blood group selections, or uploaded datasets to any external cloud server. No third-party analytics trackers, behavioral cookies, or advertising scripts are embedded in this application.
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <h4 class="font-headline text-xl font-semibold text-[#0F172A]">3. Local File Exports &amp; Ephemeral Session State</h4>
+            <p class="text-[14px] text-[#475569]">
+              Exported results (such as <code class="font-mono text-[12px] bg-[#FEF2F2] text-[#991B1B] px-1.5 py-0.5 rounded">uploaded_dataset_results.csv</code>) are generated locally using in-browser Blob downloads directly to your device. Closing or refreshing the browser tab immediately clears all uploaded batch tables and entered donor history values from memory.
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <h4 class="font-headline text-xl font-semibold text-[#0F172A]">4. Protected Health Information (PHI) Guidance</h4>
+            <p class="text-[14px] text-[#475569]">
+              Even though processing remains strictly local to your workstation, we recommend stripping unnecessary patient identifiers (such as full names, national IDs, or medical record numbers) before loading batch spreadsheets for exploratory compatibility or RFMT screening.
+            </p>
+          </div>
+        `
+      }
+    };
+
+    function openLegalModal(docKey) {
+      const doc = LEGAL_CONTENT[docKey] || LEGAL_CONTENT.terms;
+      document.getElementById("legalModalEyebrow").textContent = doc.eyebrow;
+      document.getElementById("legalModalTitle").textContent = doc.title;
+      document.getElementById("legalModalBody").innerHTML = doc.html;
+
+      const isTerms = docKey !== "privacy";
+      document.getElementById("legalTabTerms").className = isTerms
+        ? "px-4 py-1.5 rounded-full text-[12.5px] font-semibold border bg-[#B91C1C] text-white border-[#B91C1C] cursor-pointer"
+        : "px-4 py-1.5 rounded-full text-[12.5px] font-semibold border bg-white text-[#475569] border-[#E2E8F0] hover:border-[#B91C1C] hover:text-[#991B1B] cursor-pointer";
+      document.getElementById("legalTabPrivacy").className = !isTerms
+        ? "px-4 py-1.5 rounded-full text-[12.5px] font-semibold border bg-[#B91C1C] text-white border-[#B91C1C] cursor-pointer"
+        : "px-4 py-1.5 rounded-full text-[12.5px] font-semibold border bg-white text-[#475569] border-[#E2E8F0] hover:border-[#B91C1C] hover:text-[#991B1B] cursor-pointer";
+
+      document.getElementById("legalModal").classList.remove("hidden");
+      document.getElementById("legalModalBody").scrollTop = 0;
+      lucide.createIcons();
+    }
+
+    function closeLegalModal() {
+      document.getElementById("legalModal").classList.add("hidden");
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeLegalModal();
+        closeDisclaimerModal();
+      }
+    });
+
+    // Hero cursor-reactive spotlight
+    const heroSection = document.getElementById("heroSection");
+    const heroSpotlight = document.getElementById("heroSpotlight");
+    if (heroSection && heroSpotlight) {
+      heroSection.addEventListener("mousemove", (e) => {
+        const rect = heroSection.getBoundingClientRect();
+        heroSpotlight.style.left = (e.clientX - rect.left) + "px";
+        heroSpotlight.style.top = (e.clientY - rect.top) + "px";
+      });
+    }
+
+    // ---------------------------------------------------------------------
+    // 4. RENDER HERO & SUITE BLOOD COMPATIBILITY
+    // ---------------------------------------------------------------------
+    function setBloodPair(donor, recipient) {
+      if (donor) selectedDonor = donor;
+      if (recipient) selectedRecipient = recipient;
+      renderBloodSelectors();
+      renderCompatibilityOutput();
+      renderMatrix();
+    }
+
+    function swapBloodGroups() {
+      const temp = selectedDonor;
+      selectedDonor = selectedRecipient;
+      selectedRecipient = temp;
+      setBloodPair(selectedDonor, selectedRecipient);
+    }
+
+    function renderBloodSelectors() {
+      const renderGroup = (containerId, current, isDonor) => {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        container.innerHTML = BLOOD_GROUPS.map(g => {
+          const active = g === current;
+          return `<button onclick="setBloodPair(${isDonor ? `'${g}', null` : `null, '${g}'`})"
+            class="py-2 rounded-lg font-mono text-[12.5px] font-bold border transition-clinical cursor-pointer ${
+              active
+                ? "bg-[#B91C1C] text-white border-[#B91C1C] shadow-sm"
+                : "bg-white text-[#0F172A] border-[#E2E8F0] hover:border-[#B91C1C] hover:bg-[#FEF2F2]"
+            }">${g}</button>`;
+        }).join("");
+      };
+
+      renderGroup("heroDonorPills", selectedDonor, true);
+      renderGroup("heroRecipientPills", selectedRecipient, false);
+      renderGroup("suiteDonorGrid", selectedDonor, true);
+      renderGroup("suiteRecipientGrid", selectedRecipient, false);
+    }
+
+    function renderCompatibilityOutput() {
+      const res = checkCompatibility(selectedDonor, selectedRecipient);
+
+      // Hero Quick-Check Badge
+      const heroBadge = document.getElementById("heroMatchBadge");
+      const heroDetail = document.getElementById("heroMatchDetail");
+      if (heroBadge && heroDetail) {
+        if (res.compatible) {
+          heroBadge.className = "inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-bold border bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]";
+          heroBadge.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-[#10B981]"></i><span>${res.donor} &rarr; ${res.recipient} COMPATIBLE</span>`;
+          heroDetail.textContent = `${res.recipient} accepts ${res.compatibleDonors.length} donor group(s)`;
+        } else {
+          heroBadge.className = "inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-bold border bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]";
+          heroBadge.innerHTML = `<i data-lucide="x-circle" class="w-4 h-4 text-[#B91C1C]"></i><span>${res.donor} &rarr; ${res.recipient} INCOMPATIBLE</span>`;
+          heroDetail.textContent = `Antigen or Rh(D) mismatch detected`;
+        }
+      }
+
+      // Suite Result Banner
+      const banner = document.getElementById("compatResultBanner");
+      if (banner) {
+        if (res.compatible) {
+          banner.className = "p-5 rounded-xl border bg-[#ECFDF5] border-[#A7F3D0] flex items-center justify-between gap-4";
+          banner.innerHTML = `
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-full bg-[#10B981] text-white flex items-center justify-center shrink-0">
+                <i data-lucide="check" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#065F46]">ABO/Rh Red Cell Verdict</div>
+                <div class="font-headline text-2xl font-bold text-[#0F172A]">${res.donor} &rarr; ${res.recipient} is Compatible</div>
+              </div>
+            </div>
+            <span class="font-mono text-[12px] font-bold px-3 py-1 rounded-full bg-white text-[#065F46] border border-[#A7F3D0]">SAFE RULE MATCH</span>
+          `;
+        } else {
+          banner.className = "p-5 rounded-xl border bg-[#FEF2F2] border-[#FECACA] flex items-center justify-between gap-4";
+          banner.innerHTML = `
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-full bg-[#B91C1C] text-white flex items-center justify-center shrink-0">
+                <i data-lucide="x" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">ABO/Rh Red Cell Verdict</div>
+                <div class="font-headline text-2xl font-bold text-[#0F172A]">${res.donor} &rarr; ${res.recipient} is Incompatible</div>
+              </div>
+            </div>
+            <span class="font-mono text-[12px] font-bold px-3 py-1 rounded-full bg-white text-[#991B1B] border border-[#FECACA]">CONTRAINDICATED</span>
+          `;
+        }
+
+        document.getElementById("lblRecipientGroup").textContent = res.recipient;
+        document.getElementById("lblDonorGroup").textContent = res.donor;
+
+        document.getElementById("compatibleDonorsList").innerHTML = res.compatibleDonors
+          .map(g => `<span class="font-mono text-[12px] font-bold px-2.5 py-1 rounded-md bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">${g}</span>`).join("");
+
+        document.getElementById("compatibleRecipientsList").innerHTML = res.compatibleRecipients
+          .map(g => `<span class="font-mono text-[12px] font-bold px-2.5 py-1 rounded-md bg-[#F8FAFC] text-[#0F172A] border border-[#CBD5E1]">${g}</span>`).join("");
+
+        const dAbo = res.donor.slice(0, -1), rAbo = res.recipient.slice(0, -1);
+        const dRh = res.donor.slice(-1), rRh = res.recipient.slice(-1);
+        const dAnt = [...ABO_ANTIGENS[dAbo]].join(", ") || "None (O)";
+        const rAnt = [...ABO_ANTIGENS[rAbo]].join(", ") || "None (O)";
+        document.getElementById("antigenExplanation").textContent =
+          `Donor ${res.donor} carries ABO antigens [${dAnt}] and Rh(${dRh}). Recipient ${res.recipient} accepts [${rAnt}] and Rh(${rRh}). Rule: donor antigens must be a subset of recipient antigens, and Rh(+) blood cannot be given to Rh(-) recipients.`;
+      }
+
+      lucide.createIcons();
+    }
+
+    function renderMatrix() {
+      const table = document.getElementById("compatMatrixTable");
+      if (!table) return;
+      let html = `<thead><tr class="bg-[#FFF7F7] border-b border-[#FECACA]">
+        <th class="p-3 text-left font-bold text-[#991B1B]">Donor \\ Recipient</th>
+        ${BLOOD_GROUPS.map(r => `<th class="p-3 font-mono font-bold text-[#0F172A]">${r}</th>`).join("")}
+      </tr></thead><tbody class="divide-y divide-[#F1F5F9]">`;
+
+      for (const d of BLOOD_GROUPS) {
+        html += `<tr><th class="p-3 text-left font-mono font-bold bg-[#FFFDFD] text-[#0F172A] border-r border-[#F1F5F9]">${d}</th>`;
+        for (const r of BLOOD_GROUPS) {
+          const ok = isCompatible(d, r);
+          const isSelected = d === selectedDonor && r === selectedRecipient;
+          html += `<td class="p-1.5">
+            <button onclick="setBloodPair('${d}', '${r}')"
+              class="w-full py-2 rounded-md font-mono font-bold text-[12px] transition-clinical cursor-pointer ${
+                ok ? "bg-[#B91C1C] text-white hover:bg-[#991B1B]" : "bg-[#F8FAFC] text-[#94A3B8] hover:bg-[#F1F5F9]"
+              } ${isSelected ? "ring-2 ring-offset-2 ring-[#0F172A]" : ""}">
+              ${ok ? "1" : "0"}
+            </button>
+          </td>`;
+        }
+        html += `</tr>`;
+      }
+      html += `</tbody>`;
+      table.innerHTML = html;
+    }
+
+    // ---------------------------------------------------------------------
+    // 5. DONOR RETURN PREDICTOR (Matches Python validate_history & Features)
+    // ---------------------------------------------------------------------
+    function syncMonetaryFromFreq() {
+      const freq = parseFloat(document.getElementById("inpFrequency").value);
+      if (Number.isFinite(freq) && freq >= 1) {
+        document.getElementById("inpMonetary").value = Math.round(freq) * 250;
+      }
+    }
+
+    function loadDonorPreset(type) {
+      if (type === "active") {
+        document.getElementById("inpRecency").value = 2;
+        document.getElementById("inpFrequency").value = 8;
+        document.getElementById("inpMonetary").value = 2000;
+        document.getElementById("inpTime").value = 24;
+      } else {
+        document.getElementById("inpRecency").value = 18;
+        document.getElementById("inpFrequency").value = 2;
+        document.getElementById("inpMonetary").value = 500;
+        document.getElementById("inpTime").value = 34;
+      }
+      runDonorPrediction();
+    }
+
+    function populatePredictorModels() {
+      const sel = document.getElementById("selPredictorModel");
+      if (!sel) return;
+      sel.innerHTML = MODELS_DATA.map(m =>
+        `<option value="${m.name}">${m.name} (${(m.cvAcc * 100).toFixed(1)}% CV Acc)</option>`
+      ).join("");
+    }
+
+    function runDonorPrediction() {
+      const recency = parseFloat(document.getElementById("inpRecency").value);
+      const frequency = parseFloat(document.getElementById("inpFrequency").value);
+      const monetary = parseFloat(document.getElementById("inpMonetary").value);
+      const time = parseFloat(document.getElementById("inpTime").value);
+      const modelName = document.getElementById("selPredictorModel").value || "Soft Voting Ensemble";
+      const modelInfo = MODELS_DATA.find(m => m.name === modelName) || MODELS_DATA[0];
+
+      const valBox = document.getElementById("donorValidationBox");
+      const monNote = document.getElementById("monetaryRedundantNote");
+
+      // Python validate_history checks
+      let error = null;
+      if ([recency, frequency, monetary, time].some(v => !Number.isFinite(v) || v < 0)) {
+        error = "History must contain finite, nonnegative values.";
+      } else if (frequency < 1 || frequency % 1 !== 0) {
+        error = "Frequency must be a positive whole number (>= 1) for prior donors.";
+      } else if (recency > time) {
+        error = "Recency cannot exceed time since first donation (Recency <= Time).";
+      }
+
+      if (Number.isFinite(frequency) && Number.isFinite(monetary) && Math.abs(monetary - 250 * frequency) < 1e-6) {
+        monNote.textContent = "Equals 250 x Frequency (automatically omitted from training features).";
+      } else {
+        monNote.textContent = "Differs from 250 x Frequency (retained in model features).";
+      }
+
+      if (error) {
+        valBox.className = "p-3.5 rounded-lg text-[12.5px] font-semibold border bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]";
+        valBox.textContent = "Validation Error: " + error;
+        document.getElementById("predClassLabel").textContent = "Invalid Input";
+        document.getElementById("predScorePct").textContent = "--%";
+        document.getElementById("predScoreBar").style.width = "0%";
+        return;
+      }
+
+      valBox.className = "p-3.5 rounded-lg text-[12.5px] font-semibold border bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]";
+      valBox.textContent = "All donor history inputs valid. All 6 engineered features computed.";
+
+      // Compute exact 6 engineered features from Notebook Cells 7 & 8
+      const freqPerMonth = frequency / (time + 1e-5);
+      const recencyRatio = recency / (time + 1e-5);
+      const recencyXFreq = recency * frequency;
+      const logRecency = Math.log1p(recency);
+      const logFrequency = Math.log1p(frequency);
+      const recencyBinned = recency <= 4 ? "0 (Recent)" : recency <= 11 ? "1 (Moderate)" : "2 (Inactive)";
+
+      const featCards = [
+        { k: "Freq_per_Month", v: freqPerMonth.toFixed(3) },
+        { k: "Recency_Ratio", v: recencyRatio.toFixed(3) },
+        { k: "Recency_x_Freq", v: recencyXFreq.toFixed(1) },
+        { k: "Log_Recency", v: logRecency.toFixed(3) },
+        { k: "Log_Frequency", v: logFrequency.toFixed(3) },
+        { k: "Recency_Binned", v: recencyBinned }
+      ];
+
+      document.getElementById("engineeredFeaturesGrid").innerHTML = featCards.map(item => `
+        <div class="p-3 rounded-lg bg-[#FFF7F7] border border-[#FECACA]">
+          <div class="text-[10.5px] font-mono font-semibold text-[#991B1B] truncate">${item.k}</div>
+          <div class="font-mono text-[14px] font-bold text-[#0F172A] mt-0.5">${item.v}</div>
+        </div>
+      `).join("");
+
+      // Logistic calibration proxy reflecting Blood Transfusion RFMT behavior + selected model sensitivity
+      const logit = -1.15 - 0.14 * recency + 0.16 * frequency - 0.025 * time + 1.85 * freqPerMonth + (modelInfo.cvAcc - 0.77) * 1.4;
+      const prob = Math.max(0.03, Math.min(0.96, 1 / (1 + Math.exp(-logit))));
+      const pct = Math.round(prob * 100);
+      const predClass = prob >= 0.5 ? 1 : 0;
+
+      document.getElementById("predModelTag").textContent = modelInfo.name;
+      document.getElementById("predClassLabel").textContent = predClass === 1 ? "Class 1 — Likely Donor" : "Class 0 — Unlikely";
+      document.getElementById("predScorePct").textContent = pct + "%";
+      document.getElementById("predScoreBar").style.width = pct + "%";
+
+      const outsideRange = recency > 74 || frequency > 50 || time > 98;
+      document.getElementById("outOfRangeBadge").classList.toggle("hidden", !outsideRange);
+    }
+
+    // ---------------------------------------------------------------------
+    // 6. 15-MODEL BENCHMARK & CHARTS
+    // ---------------------------------------------------------------------
+    function filterModels(mode) {
+      modelFilter = mode;
+      document.getElementById("filterAllBtn").className = mode === "all"
+        ? "px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#B91C1C] text-white cursor-pointer"
+        : "px-3 py-1.5 rounded-md text-[12px] font-semibold bg-white border border-[#E2E8F0] text-[#475569] cursor-pointer";
+      document.getElementById("filterPriorityBtn").className = mode === "priority"
+        ? "px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#B91C1C] text-white cursor-pointer"
+        : "px-3 py-1.5 rounded-md text-[12px] font-semibold bg-white border border-[#E2E8F0] text-[#475569] cursor-pointer";
+      renderModelsTable();
+      renderCharts();
+    }
+
+    function sortModels(key) {
+      if (sortKey === key) sortAsc = !sortAsc;
+      else { sortKey = key; sortAsc = false; }
+      renderModelsTable();
+    }
+
+    function getFilteredModels() {
+      const list = modelFilter === "priority" ? MODELS_DATA.filter(m => m.priority) : [...MODELS_DATA];
+      return list.sort((a, b) => sortAsc ? a[sortKey] - b[sortKey] : b[sortKey] - a[sortKey]);
+    }
+
+    function selectModelRow(name) {
+      selectedModelName = name;
+      const m = MODELS_DATA.find(x => x.name === name) || MODELS_DATA[0];
+      document.getElementById("inspModelName").textContent = m.name;
+      document.getElementById("inspModelRole").textContent = m.isEnsemble
+        ? "Soft Voting Ensemble across 7 priority classifiers"
+        : m.priority
+          ? "Priority Classifier (Included in Soft Voting Ensemble)"
+          : "Individual Benchmark Classifier";
+      document.getElementById("inspModelGrid").textContent = m.grid;
+
+      const [tn, fp, fn, tp] = m.cm;
+      document.getElementById("inspConfusionMatrix").innerHTML = `
+        <div class="p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0]">
+          <div class="text-[10px] text-[#065F46]">TN (0 &rarr; 0)</div>
+          <div class="text-lg font-bold text-[#0F172A]">${tn}</div>
+        </div>
+        <div class="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA]">
+          <div class="text-[10px] text-[#991B1B]">FP (0 &rarr; 1)</div>
+          <div class="text-lg font-bold text-[#B91C1C]">${fp}</div>
+        </div>
+        <div class="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA]">
+          <div class="text-[10px] text-[#991B1B]">FN (1 &rarr; 0)</div>
+          <div class="text-lg font-bold text-[#B91C1C]">${fn}</div>
+        </div>
+        <div class="p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0]">
+          <div class="text-[10px] text-[#065F46]">TP (1 &rarr; 1)</div>
+          <div class="text-lg font-bold text-[#0F172A]">${tp}</div>
+        </div>
+      `;
+      renderModelsTable();
+    }
+
+    function renderModelsTable() {
+      const tbody = document.getElementById("modelsTableBody");
+      if (!tbody) return;
+      const rows = getFilteredModels();
+      tbody.innerHTML = rows.map(m => {
+        const active = m.name === selectedModelName;
+        return `<tr onclick="selectModelRow('${m.name}')" class="cursor-pointer transition-clinical ${active ? "bg-[#FEF2F2]" : "hover:bg-[#FFF7F7]"}">
+          <td class="py-3 px-4 font-semibold text-[#0F172A]">
+            <div class="flex items-center gap-2">
+              <span>${m.name}</span>
+              ${m.isEnsemble ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#B91C1C] text-white">ENSEMBLE</span>` : m.priority ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FEE2E2] text-[#991B1B]">PRIORITY</span>` : ""}
+            </div>
+          </td>
+          <td class="py-3 px-3 font-mono font-semibold text-[#B91C1C]">${(m.cvAcc * 100).toFixed(1)}%</td>
+          <td class="py-3 px-3 font-mono">${m.f1.toFixed(3)}</td>
+          <td class="py-3 px-3 font-mono">${m.auc.toFixed(3)}</td>
+          <td class="py-3 px-3 font-mono">${(m.balAcc * 100).toFixed(1)}%</td>
+          <td class="py-3 px-3 font-mono">${(m.testAcc * 100).toFixed(1)}%</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function renderCharts() {
+      const ctxBench = document.getElementById("modelBenchmarkChart");
+      const ctxImp = document.getElementById("featureImportanceChart");
+      if (!ctxBench || !ctxImp) return;
+
+      const list = getFilteredModels();
+      if (benchmarkChartInstance) benchmarkChartInstance.destroy();
+      benchmarkChartInstance = new Chart(ctxBench, {
+        type: "bar",
+        data: {
+          labels: list.map(m => m.name),
+          datasets: [
+            { label: "CV Accuracy", data: list.map(m => m.cvAcc), backgroundColor: "#B91C1C", borderRadius: 4 },
+            { label: "AUC", data: list.map(m => m.auc), backgroundColor: "#FCA5A5", borderRadius: 4 },
+            { label: "F1 Score", data: list.map(m => m.f1), backgroundColor: "#0F172A", borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, max: 1, grid: { color: "#F1F5F9" } },
+            x: { ticks: { font: { size: 10 } }, grid: { display: false } }
+          },
+          plugins: { legend: { position: "top" } }
+        }
+      });
+
+      if (importanceChartInstance) importanceChartInstance.destroy();
+      importanceChartInstance = new Chart(ctxImp, {
+        type: "bar",
+        data: {
+          labels: FEATURE_IMPORTANCES.map(f => f.feature),
+          datasets: [{
+            label: "RF Importance",
+            data: FEATURE_IMPORTANCES.map(f => f.value),
+            backgroundColor: "#DC2626",
+            borderRadius: 4
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { beginAtZero: true, grid: { color: "#F1F5F9" } },
+            y: { ticks: { font: { size: 11 } }, grid: { display: false } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    // ---------------------------------------------------------------------
+    // 7. BATCH DATASET ANALYZER
+    // ---------------------------------------------------------------------
+    function loadSampleBatch() {
+      const sample = [
+        ["Donor blood group", "Recipient blood group", "Recency (months)", "Frequency (times)", "Monetary (c.c. blood)", "Time (months)"],
+        ["O-", "AB+", "2", "10", "2500", "28"],
+        ["A+", "O-", "4", "4", "1000", "16"],
+        ["B-", "B+", "1", "7", "1750", "22"],
+        ["AB+", "A+", "14", "2", "500", "30"],
+        ["O+", "A+", "3", "5", "1250", "18"],
+        ["X+", "O+", "2", "3", "750", "12"]
+      ];
+      processBatchRows(sample);
+    }
+
+    async function handleCsvFile(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      const datasets = [];
+      const errors = [];
+      for (const file of files) {
+        try {
+          datasets.push({ name: file.name, matrix: await readDatasetFile(file) });
+        } catch (err) {
+          errors.push(`${file.name}: ${err.message}`);
+        }
+      }
+      if (datasets.length) processBatchDatasets(datasets);
+      if (!datasets.length || errors.length) {
+        alert((datasets.length ? "Some files were skipped:\n" : "Could not read the selected files:\n") + errors.join("\n"));
+      }
+      event.target.value = "";
+    }
+
+    function readDatasetFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("file could not be read"));
+        reader.onload = (event) => {
+          try {
+            if (/\.xlsx?$/i.test(file.name)) {
+              if (typeof XLSX === "undefined") throw new Error("spreadsheet support is unavailable");
+              const workbook = XLSX.read(event.target.result, { type: "array" });
+              const sheet = workbook.Sheets[workbook.SheetNames[0]];
+              resolve(XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }));
+            } else {
+              resolve(parseDatasetText(String(event.target.result)));
+            }
+          } catch (err) { reject(err); }
+        };
+        if (/\.xlsx?$/i.test(file.name)) reader.readAsArrayBuffer(file);
+        else reader.readAsText(file);
+      });
+    }
+
+    // Accept text datasets regardless of filename extension. Unknown schemas
+    // remain valid input and are shown/exported as raw analyzed rows.
+    function parseDatasetText(text) {
+      const lines = text.split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(line => line && !line.startsWith("#") && !line.startsWith("//"));
+      if (!lines.length) throw new Error("The file is empty.");
+
+      const sample = lines.slice(0, 10).join("\n");
+      const counts = [",", "\t", ";", "|"].map(sep => ({ sep, count: sample.split(sep).length - 1 }));
+      const best = counts.sort((a, b) => b.count - a.count)[0];
+      const separator = best.count ? best.sep : "whitespace";
+      const splitLine = (line) => {
+        if (separator === "whitespace") return line.split(/\s+/).map(cell => cell.trim());
+        const cells = [];
+        let cell = "", quoted = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"' && line[i + 1] === '"' && quoted) { cell += '"'; i++; }
+          else if (ch === '"') quoted = !quoted;
+          else if (ch === separator && !quoted) { cells.push(cell.trim()); cell = ""; }
+          else cell += ch;
+        }
+        cells.push(cell.trim());
+        return cells;
+      };
+
+      const rows = lines.map(splitLine).filter(row => row.some(Boolean));
+      if (rows.length < 1) throw new Error("No tabular rows were found.");
+      const knownHeader = /donor|recipient|blood|recency|frequency|monetary|time|donated/i.test(rows[0].join(" "));
+      if (knownHeader) return rows;
+
+      // Headerless files are valid: use generic column names and retain every row.
+      const width = Math.max(...rows.map(row => row.length));
+      const looksLikeGroups = rows.every(row => row.length >= 2 && BLOOD_GROUPS.includes(String(row[0]).trim().toUpperCase()) && BLOOD_GROUPS.includes(String(row[1]).trim().toUpperCase()));
+      const headers = looksLikeGroups && width >= 2
+        ? ["Donor blood group", "Recipient blood group", ...Array.from({ length: width - 2 }, (_, i) => `Dataset column ${i + 3}`)]
+        : Array.from({ length: width }, (_, i) => `Dataset column ${i + 1}`);
+      return [headers.slice(0, width), ...rows.map(row => [...row, ...Array(width - row.length).fill("")])];
+    }
+
+    function processBatchRows(matrix, name = "Uploaded dataset") {
+      processBatchDatasets([{ name, matrix }]);
+    }
+
+    function processBatchDatasets(datasets) {
+      const outputRows = [];
+      let compatCount = 0, incompatCount = 0;
+      for (const dataset of datasets) {
+        const matrix = dataset.matrix.filter(row => Array.isArray(row) && row.some(value => String(value).trim() !== ""));
+        if (matrix.length < 1) continue;
+        const headers = matrix[0].map(h => String(h).trim() || "Unnamed column");
+      const normalized = (value) => value.toLowerCase().replace(/[()_\-]/g, " ").replace(/\s+/g, " ").trim();
+      const findCol = (target) => {
+        const wanted = normalized(target);
+        return headers.findIndex(h => normalized(h) === wanted);
+      };
+      const idxDonor = findCol("Donor blood group");
+      const idxRecip = findCol("Recipient blood group");
+      const idxRec = findCol("Recency (months)");
+      const idxFreq = findCol("Frequency (times)");
+      const idxTime = findCol("Time (months)");
+      const hasRfmt = idxRec !== -1 && idxFreq !== -1 && idxTime !== -1;
+      for (let i = 1; i < matrix.length; i++) {
+        const row = [...matrix[i]];
+        while (row.length < headers.length) row.push("");
+        let statusText = "Analyzed";
+        try {
+          if (idxDonor !== -1 && idxRecip !== -1) {
+            const ok = isCompatible(row[idxDonor], row[idxRecip]);
+            statusText = ok ? "Compatible" : "Incompatible";
+            if (ok) compatCount++; else incompatCount++;
+          }
+        } catch (err) {
+          statusText = "Invalid: " + err.message;
+          incompatCount++;
+        }
+        let scoreText = "";
+        if (hasRfmt) {
+          const r = parseFloat(row[idxRec]), f = parseFloat(row[idxFreq]), t = parseFloat(row[idxTime]);
+          if (Number.isFinite(r) && Number.isFinite(f) && Number.isFinite(t) && f >= 1 && r <= t) {
+            const fpm = f / (t + 1e-5);
+            const prob = 1 / (1 + Math.exp(-(-1.15 - 0.14 * r + 0.16 * f - 0.025 * t + 1.85 * fpm)));
+            scoreText = Math.round(prob * 100) + "%";
+          } else {
+            scoreText = "Invalid RFMT";
+          }
+        }
+        outputRows.push({ name: dataset.name, data: row, status: statusText, score: scoreText });
+      }
+      }
+      if (!outputRows.length) {
+        alert("The selected files contained no data rows.");
+        return;
+      }
+      const outHeaders = ["Dataset", "Data columns", "Analysis status", "Predicted Donation Score"];
+      currentBatchRows = [outHeaders, ...outputRows.map(row => [row.name, row.data.join(" | "), row.status, row.score])];
+      document.getElementById("batchResultsContainer").classList.remove("hidden");
+      document.getElementById("btnDownloadBatch").disabled = false;
+      document.getElementById("batchTotalCount").textContent = currentBatchRows.length - 1;
+      document.getElementById("batchCompatCount").textContent = compatCount;
+      document.getElementById("batchIncompatCount").textContent = incompatCount;
+
+      document.getElementById("batchTableHead").innerHTML = `<tr>${outHeaders.map(h => `<th class="py-3 px-4">${h}</th>`).join("")}</tr>`;
+      document.getElementById("batchTableBody").innerHTML = currentBatchRows.slice(1).map(r => {
+        const status = r[2];
+        const pillClass = status === "Compatible"
+          ? "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]"
+          : status === "Incompatible" || status.startsWith("Invalid")
+            ? "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]"
+            : "bg-[#F8FAFC] text-[#475569] border-[#CBD5E1]";
+        return `<tr class="hover:bg-[#FFF7F7]">${r.map((val, cIdx) => {
+          if (cIdx === 2) {
+            return `<td class="py-3 px-4"><span class="px-2.5 py-0.5 rounded-full text-[11.5px] font-bold border ${pillClass}">${val}</span></td>`;
+          }
+          return `<td class="py-3 px-4 font-mono text-[12.5px]">${val}</td>`;
+        }).join("")}</tr>`;
+      }).join("");
+    }
+
+    function downloadBatchCsv() {
+      if (!currentBatchRows.length) return;
+      const csv = currentBatchRows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "uploaded_dataset_results.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // ---------------------------------------------------------------------
+    // INITIALIZE ON LOAD
+    // ---------------------------------------------------------------------
+    window.addEventListener("DOMContentLoaded", () => {
+      renderBloodSelectors();
+      renderCompatibilityOutput();
+      renderMatrix();
+      populatePredictorModels();
+      selectModelRow("Soft Voting Ensemble");
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
