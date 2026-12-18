@@ -882,9 +882,9 @@
             </div>
 
             <div class="bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden">
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-[13px]">
-                  <thead id="batchTableHead" class="bg-[#FFF7F7] border-b border-[#FECACA] text-[11px] uppercase tracking-wider text-[#991B1B]"></thead>
+              <div class="overflow-x-auto max-h-[560px] overflow-y-auto">
+                <table class="w-full text-left text-[13px] border-collapse">
+                  <thead id="batchTableHead" class="sticky top-0 z-10 bg-[#FFF7F7] border-b border-[#FECACA] text-[11px] font-bold uppercase tracking-wider text-[#991B1B]"></thead>
                   <tbody id="batchTableBody" class="divide-y divide-[#F1F5F9]"></tbody>
                 </table>
               </div>
@@ -1835,13 +1835,42 @@
       const knownHeader = /donor|recipient|blood|recency|frequency|monetary|time|donated/i.test(rows[0].join(" "));
       if (knownHeader) return rows;
 
-      // Headerless files are valid: use generic column names and retain every row.
+      // Headerless files are valid: infer RFMT + binary target or blood-group pairs, otherwise generic columns.
       const width = Math.max(...rows.map(row => row.length));
-      const looksLikeGroups = rows.every(row => row.length >= 2 && BLOOD_GROUPS.includes(String(row[0]).trim().toUpperCase()) && BLOOD_GROUPS.includes(String(row[1]).trim().toUpperCase()));
-      const headers = looksLikeGroups && width >= 2
-        ? ["Donor blood group", "Recipient blood group", ...Array.from({ length: width - 2 }, (_, i) => `Dataset column ${i + 3}`)]
-        : Array.from({ length: width }, (_, i) => `Dataset column ${i + 1}`);
-      return [headers.slice(0, width), ...rows.map(row => [...row, ...Array(width - row.length).fill("")])];
+      const paddedRows = rows.map(row => [...row, ...Array(width - row.length).fill("")]);
+      const looksLikeGroups = paddedRows.every(row => width >= 2 && BLOOD_GROUPS.includes(String(row[0]).trim().toUpperCase()) && BLOOD_GROUPS.includes(String(row[1]).trim().toUpperCase()));
+      const looksLikeRfmt = width >= 4 && paddedRows.every(row => {
+        const nums = row.slice(0, 4).map(v => Number(v));
+        return nums.every(n => Number.isFinite(n) && n >= 0) && (width === 4 || (width === 5 && ["0", "1"].includes(String(row[4]).trim())));
+      });
+      const headers = looksLikeGroups
+        ? ["Donor blood group", "Recipient blood group", ...Array.from({ length: width - 2 }, (_, i) => `Column ${i + 3}`)]
+        : looksLikeRfmt
+          ? ["Recency (months)", "Frequency (times)", "Monetary (c.c. blood)", "Time (months)", ...(width === 5 ? ["whether he/she donated blood in March 2007"] : [])]
+          : Array.from({ length: width }, (_, i) => `Dataset column ${i + 1}`);
+      return [headers.slice(0, width), ...paddedRows];
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatBatchHeaderLabel(header) {
+      const norm = header.toLowerCase().replace(/[()_\-.]/g, " ").replace(/\s+/g, " ").trim();
+      const map = {
+        "recency months": "Recency (mo)",
+        "frequency times": "Frequency",
+        "monetary c c blood": "Monetary (c.c.)",
+        "monetary cc blood": "Monetary (c.c.)",
+        "time months": "Time (mo)",
+        "donor blood group": "Donor Group",
+        "recipient blood group": "Recipient Group"
+      };
+      return map[norm] || header;
     }
 
     function processBatchRows(matrix, name = "Uploaded dataset") {
@@ -1849,76 +1878,158 @@
     }
 
     function processBatchDatasets(datasets) {
-      const outputRows = [];
+      const normalized = (value) => value.toLowerCase().replace(/[()_\-]/g, " ").replace(/\s+/g, " ").trim();
+      const isBinaryTargetHeader = (header, colValues) => {
+        const norm = normalized(header);
+        if (/donated|march 2007|target|label|class/.test(norm)) return true;
+        return colValues.length > 0 && colValues.every(v => v === "0" || v === "1");
+      };
+
+      const displayColMap = new Map();
+      const preparedRows = [];
       let compatCount = 0, incompatCount = 0;
+      let anyPairs = false, anyRfmt = false;
+
       for (const dataset of datasets) {
         const matrix = dataset.matrix.filter(row => Array.isArray(row) && row.some(value => String(value).trim() !== ""));
         if (matrix.length < 1) continue;
+
         const headers = matrix[0].map(h => String(h).trim() || "Unnamed column");
-      const normalized = (value) => value.toLowerCase().replace(/[()_\-]/g, " ").replace(/\s+/g, " ").trim();
-      const findCol = (target) => {
-        const wanted = normalized(target);
-        return headers.findIndex(h => normalized(h) === wanted);
-      };
-      const idxDonor = findCol("Donor blood group");
-      const idxRecip = findCol("Recipient blood group");
-      const idxRec = findCol("Recency (months)");
-      const idxFreq = findCol("Frequency (times)");
-      const idxTime = findCol("Time (months)");
-      const hasRfmt = idxRec !== -1 && idxFreq !== -1 && idxTime !== -1;
-      for (let i = 1; i < matrix.length; i++) {
-        const row = [...matrix[i]];
-        while (row.length < headers.length) row.push("");
-        let statusText = "Analyzed";
-        try {
-          if (idxDonor !== -1 && idxRecip !== -1) {
-            const ok = isCompatible(row[idxDonor], row[idxRecip]);
-            statusText = ok ? "Compatible" : "Incompatible";
-            if (ok) compatCount++; else incompatCount++;
+        const findCol = (target) => {
+          const wanted = normalized(target);
+          return headers.findIndex(h => normalized(h) === wanted);
+        };
+
+        const idxDonor = findCol("Donor blood group");
+        const idxRecip = findCol("Recipient blood group");
+        const idxRec = findCol("Recency (months)");
+        const idxFreq = findCol("Frequency (times)");
+        const idxTime = findCol("Time (months)");
+        const hasPairs = idxDonor !== -1 && idxRecip !== -1;
+        const hasRfmt = idxRec !== -1 && idxFreq !== -1 && idxTime !== -1;
+        if (hasPairs) anyPairs = true;
+        if (hasRfmt) anyRfmt = true;
+
+        // Omit trailing/known binary target column from separate display columns
+        const lastIdx = headers.length - 1;
+        const lastColValues = matrix.slice(1).map(r => String(r[lastIdx] ?? "").trim()).filter(Boolean);
+        const dropLastBinary = lastIdx >= 0 && lastIdx !== idxDonor && lastIdx !== idxRecip && lastIdx !== idxRec && lastIdx !== idxFreq && lastIdx !== idxTime && isBinaryTargetHeader(headers[lastIdx], lastColValues);
+
+        const visibleIndices = [];
+        headers.forEach((h, idx) => {
+          if (dropLastBinary && idx === lastIdx) return;
+          if (/donated|march 2007/.test(normalized(h))) return;
+          visibleIndices.push(idx);
+          const key = normalized(h) || `col_${idx}`;
+          if (!displayColMap.has(key)) {
+            const label = formatBatchHeaderLabel(h);
+            const isNumericCol = matrix.slice(1).every(r => {
+              const v = String(r[idx] ?? "").trim();
+              return v === "" || Number.isFinite(Number(v));
+            });
+            displayColMap.set(key, { key, label, isNumeric: isNumericCol && idx !== idxDonor && idx !== idxRecip });
           }
-        } catch (err) {
-          statusText = "Invalid: " + err.message;
-          incompatCount++;
-        }
-        let scoreText = "";
-        if (hasRfmt) {
-          const r = parseFloat(row[idxRec]), f = parseFloat(row[idxFreq]), t = parseFloat(row[idxTime]);
-          if (Number.isFinite(r) && Number.isFinite(f) && Number.isFinite(t) && f >= 1 && r <= t) {
-            const fpm = f / (t + 1e-5);
-            const prob = 1 / (1 + Math.exp(-(-1.15 - 0.14 * r + 0.16 * f - 0.025 * t + 1.85 * fpm)));
-            scoreText = Math.round(prob * 100) + "%";
-          } else {
-            scoreText = "Invalid RFMT";
+        });
+
+        for (let i = 1; i < matrix.length; i++) {
+          const row = [...matrix[i]];
+          while (row.length < headers.length) row.push("");
+
+          let statusText = "";
+          if (hasPairs) {
+            try {
+              const ok = isCompatible(row[idxDonor], row[idxRecip]);
+              statusText = ok ? "Compatible" : "Incompatible";
+              if (ok) compatCount++; else incompatCount++;
+            } catch (err) {
+              statusText = "Invalid: " + err.message;
+              incompatCount++;
+            }
           }
+
+          let scoreText = "";
+          if (hasRfmt) {
+            const r = parseFloat(row[idxRec]), f = parseFloat(row[idxFreq]), t = parseFloat(row[idxTime]);
+            if (Number.isFinite(r) && Number.isFinite(f) && Number.isFinite(t) && f >= 1 && r <= t) {
+              const fpm = f / (t + 1e-5);
+              const prob = 1 / (1 + Math.exp(-(-1.15 - 0.14 * r + 0.16 * f - 0.025 * t + 1.85 * fpm)));
+              scoreText = Math.round(prob * 100) + "%";
+            } else {
+              scoreText = "Invalid RFMT";
+            }
+          }
+
+          const cellMap = {};
+          visibleIndices.forEach(idx => {
+            const key = normalized(headers[idx]) || `col_${idx}`;
+            cellMap[key] = row[idx];
+          });
+
+          preparedRows.push({ name: dataset.name, cellMap, status: statusText, score: scoreText });
         }
-        outputRows.push({ name: dataset.name, data: row, status: statusText, score: scoreText });
       }
-      }
-      if (!outputRows.length) {
+
+      if (!preparedRows.length) {
         alert("The selected files contained no data rows.");
         return;
       }
-      const outHeaders = ["Dataset", "Data columns", "Analysis status", "Predicted Donation Score"];
-      currentBatchRows = [outHeaders, ...outputRows.map(row => [row.name, row.data.join(" | "), row.status, row.score])];
+
+      const dynamicCols = Array.from(displayColMap.values());
+      const outHeaders = [
+        "Dataset",
+        ...dynamicCols.map(c => c.label),
+        ...(anyPairs ? ["Compatibility"] : []),
+        ...(anyRfmt ? ["Predicted Score"] : [])
+      ];
+
+      currentBatchRows = [
+        outHeaders,
+        ...preparedRows.map(r => [
+          r.name,
+          ...dynamicCols.map(c => r.cellMap[c.key] ?? ""),
+          ...(anyPairs ? [r.status] : []),
+          ...(anyRfmt ? [r.score] : [])
+        ])
+      ];
+
       document.getElementById("batchResultsContainer").classList.remove("hidden");
       document.getElementById("btnDownloadBatch").disabled = false;
-      document.getElementById("batchTotalCount").textContent = currentBatchRows.length - 1;
+      document.getElementById("batchTotalCount").textContent = preparedRows.length;
       document.getElementById("batchCompatCount").textContent = compatCount;
       document.getElementById("batchIncompatCount").textContent = incompatCount;
 
-      document.getElementById("batchTableHead").innerHTML = `<tr>${outHeaders.map(h => `<th class="py-3 px-4">${h}</th>`).join("")}</tr>`;
+      const numericHeaderFlags = [
+        false,
+        ...dynamicCols.map(c => c.isNumeric),
+        ...(anyPairs ? [false] : []),
+        ...(anyRfmt ? [true] : [])
+      ];
+
+      document.getElementById("batchTableHead").innerHTML = `<tr>${outHeaders.map((h, idx) =>
+        `<th class="py-3.5 px-5 whitespace-nowrap ${numericHeaderFlags[idx] ? "text-right" : "text-left"}">${escapeHtml(h)}</th>`
+      ).join("")}</tr>`;
+
+      const statusColIdx = anyPairs ? 1 + dynamicCols.length : -1;
+      const scoreColIdx = anyRfmt ? outHeaders.length - 1 : -1;
+
       document.getElementById("batchTableBody").innerHTML = currentBatchRows.slice(1).map(r => {
-        const status = r[2];
-        const pillClass = status === "Compatible"
-          ? "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]"
-          : status === "Incompatible" || status.startsWith("Invalid")
-            ? "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]"
-            : "bg-[#F8FAFC] text-[#475569] border-[#CBD5E1]";
-        return `<tr class="hover:bg-[#FFF7F7]">${r.map((val, cIdx) => {
-          if (cIdx === 2) {
-            return `<td class="py-3 px-4"><span class="px-2.5 py-0.5 rounded-full text-[11.5px] font-bold border ${pillClass}">${val}</span></td>`;
+        return `<tr class="hover:bg-[#FFF7F7] transition-clinical">${r.map((val, cIdx) => {
+          if (cIdx === statusColIdx) {
+            const pillClass = val === "Compatible"
+              ? "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]"
+              : "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]";
+            return `<td class="py-3.5 px-5 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-[11.5px] font-bold border ${pillClass}">${escapeHtml(val)}</span></td>`;
           }
-          return `<td class="py-3 px-4 font-mono text-[12.5px]">${val}</td>`;
+          if (cIdx === scoreColIdx) {
+            const isInvalid = val === "Invalid RFMT";
+            const scoreClass = isInvalid ? "text-[#B91C1C]" : "text-[#0F172A] font-semibold";
+            return `<td class="py-3.5 px-5 whitespace-nowrap text-right font-mono tabular-nums text-[12.5px] ${scoreClass}">${escapeHtml(val)}</td>`;
+          }
+          if (cIdx === 0) {
+            return `<td class="py-3.5 px-5 whitespace-nowrap font-sans font-medium text-[12.5px] text-[#475569]">${escapeHtml(val)}</td>`;
+          }
+          const alignClass = numericHeaderFlags[cIdx] ? "text-right tabular-nums text-[#0F172A]" : "text-left text-[#0F172A]";
+          return `<td class="py-3.5 px-5 whitespace-nowrap font-mono text-[12.5px] ${alignClass}">${escapeHtml(val)}</td>`;
         }).join("")}</tr>`;
       }).join("");
     }
